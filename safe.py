@@ -4,9 +4,11 @@ import ipaddress
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import unicodedata
+import winreg
 
 # ---- files that run ------------------------------------------------------------------
 
@@ -20,6 +22,15 @@ RUNNERS = {"cmd","powershell","pwsh","powershell_ise","wscript","cscript","mshta
            "javaw","ruby","perl","php","certutil","bitsadmin","msiexec","curl","wget","reg","regedit","schtasks","sc","net","net1","netsh","shutdown","wmic","msdt",
            "forfiles","conhost","wt","ssh","ftp","autohotkey","installutil","regasm","regsvcs","msbuild","hh","control","start","format","diskpart","vssadmin","bcdedit",
            "takeown","icacls","del","erase","rd","rmdir","iex","invoke-expression","iwr","irm","start-process"}
+
+
+STARTS = {".exe",".msi",".msix",".msixbundle",".appx",".appinstaller",".bat",".cmd",".ps1",".vbs",".vbe",".wsf",".scr",".pif",".hta",".lnk",".jar"}
+PLAIN = {"control","start","format","net","reg","sc","hh","node","del","rd","sh","java","ruby","perl"}      # words people also just type
+
+
+def starts(name):
+    """The name of a program, for places where 'Node.js' and 'amazon.com' are only words."""
+    return os.path.splitext(str(name).strip().rstrip(". "))[1].lower() in STARTS
 
 
 def runs(name):
@@ -57,26 +68,39 @@ def folders(hwnd):
         return None
 
 
+THIS_PC = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+# Menu entries that never open what is selected.
+QUIET = re.compile(r"\W*(?:copy|cut|paste|rename|delete|properties|new|sort|view|group|refresh|undo|redo|select|show more|pin|unpin|share|compress|add to|restore|details|"
+                   r"kopieren|ausschneiden|einfügen|umbenennen|löschen|eigenschaften|neu|copier|couper|coller|renommer|supprimer|propriétés|copiar|cortar|pegar|cambiar nombre|"
+                   r"eliminar|propiedades|copia|taglia|incolla|rinomina|elimina|proprietà|colar|renomear|excluir|propriedades)\b",re.I)
+
+
 def program(label,places,desktop=False):
     """Would opening this item start a program? Explorer hides file endings, so look at the real files. Not knowing counts as yes."""
-    if runs(label):
+    if not places:
         return True
-    if places is None:
-        return True
+    found = False
     for place in places:
-        if place.startswith("::"):
-            continue                    # This PC and the like hold drives and folders.
+        if place.upper()==THIS_PC:
+            found = True                # Only drives and folders in there.
+            continue
         try:
-            if (Path(place)/label).is_dir():
-                continue
-            for f in os.scandir(place):
+            for f in list(os.scandir(place)):
                 stem,end = os.path.splitext(f.name)
+                if label.lower() not in (stem.lower(),f.name.lower()):
+                    continue
+                if f.is_dir():
+                    found = found or label.lower()==f.name.lower()
+                    continue
+                found = True
                 # What sits on the desktop as a shortcut was put there to be opened.
-                if label.lower() in (stem.lower(),f.name.lower()) and runs(f.name) and not (desktop and end.lower() in (".lnk",".url")):
+                if runs(f.name) and not (desktop and end.lower() in (".lnk",".url")):
                     return True
         except (OSError,ValueError):
             return True                 # Inside a zip, for one.
-    return False
+    # Not there under that name: Windows shows its own folders, and the Recycle Bin, under other names.
+    home = [os.path.normcase(p) for p in places]==[os.path.normcase(str(Path.home()))]
+    return not found and (runs(label) or not (desktop or home))
 
 
 # ---- places that run what is typed ---------------------------------------------------
@@ -90,10 +114,24 @@ def command(text,words):
         return text.lower() not in words.lower()
     quoted = re.match(r'"([^"]+)"|(\S+)',text)
     first = (quoted[1] or quoted[2]) if quoted else text
-    name = re.split(r"[\\/]",first)[-1].lower()
-    stem = os.path.splitext(name)[0]
-    risky = stem in RUNNERS and (name!=stem or first!=stem or len(text.split())==1 or re.search(r"\s[-/]\w|[|&<>;%$]|://|\\",text)) or runs(first) or runs(text)
+    stem = os.path.splitext(re.split(r"[\\/]",first)[-1].lower())[0]
+    # 'find the invoice' is a search. 'find /c x' is a command.
+    coded = bool(re.search(r"\s[-/]\w|[|&<>;%$^]|://|\\|\s\S+\.\w{2,4}\b",text)) or first.lower()!=stem
+    site = first.lower().endswith(".com") and not re.search(r"[\\/]",first)
+    known = stem in RUNNERS or shutil.which(first) is not None or registered(stem)
+    risky = stem in RUNNERS-PLAIN or known and coded or not site and (runs(first) or runs(text))
     return bool(risky) and not named(stem,words)
+
+
+def registered(stem):
+    """An app Windows can start by this name alone."""
+    for root in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE):
+        try:
+            winreg.CloseKey(winreg.OpenKey(root,rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{stem}.exe"))
+            return True
+        except (OSError,ValueError):
+            pass
+    return False
 
 
 # ---- boxes that send -----------------------------------------------------------------

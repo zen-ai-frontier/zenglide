@@ -137,7 +137,7 @@ finally:
             if file.is_file():
                 z.write(file,Path("Zenglide")/file.relative_to(room))
     # For anyone who wants to check that their download is the same file.
-    (out/"Zenglide.zip.sha256").write_text(hashlib.sha256(pack.read_bytes()).hexdigest()+"  Zenglide.zip\n")
+    (out/"Zenglide.zip.sha256").write_text(hashlib.sha256(pack.read_bytes()).hexdigest()+"  Zenglide.zip\n",newline="\n")
     print(f"{pack}  {pack.stat().st_size/1e6:.1f} MB")
 
 
