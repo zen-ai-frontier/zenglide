@@ -16,7 +16,7 @@ here = Path(__file__).resolve().parent
 out = here/"dist"
 sys.path.insert(0,str(here))
 PARTS = ("agent","aloud","answers","bar","card","connection","desktop","ears","faults","files","halo","hands","history","ink","mark","notes","microphone",
-         "overlay","panel","pc","pointer","research","shortcut","spend","spoken","summon","uia","vault","voice","wire")
+         "overlay","panel","pc","pointer","research","shortcut","safe","spend","spoken","summon","uia","vault","voice","wire")
 MAIN = """try:
     import desktop
     desktop.main()

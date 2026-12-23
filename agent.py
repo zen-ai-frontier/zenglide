@@ -20,6 +20,7 @@ import aloud
 import files
 import notes
 import pc
+import safe
 import hands as H
 from halo import light
 from hands import Halt,Hands,browse,u
@@ -35,6 +36,8 @@ PASSIVE = {"wait","look","say","research","read","listen","done","copy","remind"
 MOVES = {"open","setting","url","search","file","click","key","drag","type"}       # steps that can bring another window up
 MODEL = "anthropic/claude-haiku-5.5"
 CAREFUL = "anthropic/claude-sonnet-5.6"  # takes over when the quick model is stuck
+FILES = {"cabinetwclass","explorewclass","progman","workerw"}       # folder windows and the desktop
+ADDRESS = re.compile(r"\b(?:address|url|adress\w*|adresse|dirección|indirizzo|endereço|adres|адрес\w*)\b|地址|アドレス|주소",re.I)
 VIEW = 1200                    # longest picture side
 CLICKABLE = {"button","checkbox","dropdown","textbox","link","item","menuitem","radio","slider","spinner","tab",
              "treeitem","row","document"}
@@ -150,6 +153,11 @@ def consequence(label):
     return next((g for g,words in LABEL.items() if len(label)<=60 and re.match(rf"\W*{LEADS}(?:{words})(?!\w)",label,re.I)),None)
 
 
+# 'Tell Sam I am late' asks for a message as clearly as 'text Sam'. 'Tell me what it says' does not.
+TELL = re.compile(r"\b(?:tell|ask|dm|ping|wish|thank|invite|let|write(?: to)?|say \w+ to)\s+(?!me\b|us\b|a\b|an\b|the\b|about\b|\d)\w+|"
+                  r"\b(?:sag\w*|schreib\w*|écri\w*|dile|dis à|escríb\w*|scriv\w*|napisz|напиш\w*|скажи|schrijf|söyle|yaz)\b|告诉|اكتب|قل ل|أرسل|ابعث",re.I)
+
+
 def blocked(label,request):
     """The consequence the user never asked for, or None. A control's name is short; prose is not a control."""
     if len(label)>60:
@@ -157,6 +165,8 @@ def blocked(label,request):
     for group,words in LABEL.items():
         # Only when the control leads with the act: 'Send', 'Delete file', not 'Recently deleted'.
         if re.match(rf"\W*{LEADS}(?:{words})(?!\w)",label,re.I) and not re.search(rf"(?<!\w)(?:{RISK[group]})(?!\w)",request,re.I):
+            if group=="send" and TELL.search(request):
+                continue
             # Naming the control itself is asking for it.
             if not re.search(r"\b(?:click|press|hit|tap|push|choose|select|use)\s+(?:on\s+)?(?:the\s+)?\W?"
                              +re.escape(label.strip())+r"\b",request,re.I):
@@ -487,6 +497,7 @@ class Agent:
         self.stage = "On it"
         self.replied = False
         self.words = ""
+        self.sent = 0               # letters put into addresses the AI made up
         self.unread = ""
         self.hearing = self.waiting = False
         self.spoken = False             # asked by voice, so more words may be on their way
@@ -1002,10 +1013,11 @@ class Agent:
                 pass
             label = under.name[:70] if under and (under.kind in CLICKABLE or under.kind=="text") else str(step.get("name") or "")[:70]
         self.guard(label)
-        if (count==2 or button=="left") and os.path.splitext(label.lower())[1] in files.RUNS and len(label)<120:
-            stem = os.path.splitext(label.lower())[0]
-            if count==2 and not (re.search(r"\b(?:run|install\w*|launch|set ?up|execute|start)\b",self.words,re.I) or stem in self.words.lower()):
-                raise ValueError(f"{label} is a program. The user did not ask to run it")
+        full = e.name if e else label
+        where = H.kind(self.window or 0)
+        listed = e and button=="left" and count==1 and e.kind in ("item","row") and where in FILES
+        if button=="left" and (count==2 or not listed and safe.runs(full)):
+            self.launch(full)
         if e and not e.enabled:
             raise ValueError("That control is greyed out")
         self.show("Clicking "+label[:24] if label else "Clicking")
@@ -1014,7 +1026,8 @@ class Agent:
         used = False
         if e and button=="left" and count==1:
             try:
-                used = e.press()
+                # In a folder one click only selects. The app's own 'press' would open the file.
+                used = e.choose() if listed else e.press()
             except OSError:
                 # Many apps report a timeout when the press opened a dialog. Look before pressing twice.
                 self.outcome = "more"
@@ -1027,6 +1040,21 @@ class Agent:
         if e and e.kind in ("checkbox","radio","item","dropdown","row","treeitem") and button=="left" and count==1:
             return f"Chose {label}"
         return f"{'Double-clicked' if count==2 else 'Right-clicked' if button=='right' else 'Clicked'} {label or (x,y)}"
+
+    def launch(self,name):
+        """Programs are started only for a user who asked for them, whatever a page or a file calls itself."""
+        if len(name)>200:
+            return
+        kind = H.kind(self.window or 0)
+        desk = kind in ("progman","workerw")
+        if kind not in FILES:
+            starts = safe.runs(name)
+        elif safe.runs(name):
+            starts = True
+        else:
+            starts = safe.program(name,[str(files.known("Desktop")),os.path.join(os.environ.get("PUBLIC",r"C:\Users\Public"),"Desktop")] if desk else safe.folders(self.window),desk)
+        if starts and not (re.search(r"\b(?:run|install\w*|launch|set ?up|execute|download\w*)\b",self.words,re.I) or safe.named(os.path.splitext(name)[0],self.words)):
+            raise ValueError(f"{name[:80]} may be a program, and the user did not ask to run it")
 
     # ---- many at once --------------------------------------------------------------
 
@@ -1478,13 +1506,22 @@ class Agent:
 
     def outward(self,url):
         """A page can ask for private words to be packed into an address. Long addresses must come from somewhere."""
-        parts = urllib.parse.urlsplit(url if "://" in url else "https://"+url)
-        known = self.words+"\n".join(self.notes)+(self.view.text if self.view else "")
-        if (len(parts.query)>150 or len(parts.path)>300 or len(parts.hostname or "")>90) and url not in known:
-            raise ValueError("That address is too long to be typed by hand. Use one that was found or shown")
-        host = (parts.hostname or "").lower()
-        if (re.fullmatch(r"[\d.]+|.*:.*|localhost|[^.]+|.*\.(?:local|localhost|internal|lan|home)",host)
-                and not (host and host in self.words.lower() or re.search(r"\b(?:localhost|router|local|server|dev|port)\b",self.words,re.I))):
+        try:
+            parts = urllib.parse.urlsplit(url if "://" in url else "https://"+url)
+            host = parts.hostname or ""
+        except ValueError:
+            raise ValueError("That is not a web address") from None
+        if parts.scheme.lower() not in ("http","https"):
+            raise ValueError("Only web addresses can be opened")
+        if "@" in parts.netloc or "\\" in url:
+            raise ValueError("That address hides where it really goes")
+        if url not in self.words+"\n"+"\n".join(self.notes)+(self.view.text if self.view else ""):
+            # Counted over the whole request, so it cannot leave in small pieces either.
+            size = len(parts.query)+len(parts.path)+len(parts.fragment)+max(0,len(host)-30)
+            if size>200 or self.sent+size>800:
+                raise ValueError("That address is too long to be typed by hand. Use one that was found or shown")
+            self.sent += size
+        if not (host and host.lower() in self.words.lower() or re.search(r"\b(?:localhost|router|local|server|dev|port|intranet)\b",self.words,re.I)) and safe.inside(host):
             raise ValueError("That address is inside the user's own network, and they did not ask for it")
 
     def do_find(self,step):
@@ -1510,7 +1547,7 @@ class Agent:
             self.outcome = "more"
             return f"Read {name}"
         known = set(H.windows())
-        if how=="open" and files.SECRET.search(name) and Path(path).suffix.lower() not in files.RUNS:
+        if how=="open" and files.SECRET.search(name) and not safe.runs(path):
             # Looking at it would send what is inside, so this is where the request ends.
             files.show(path)
             self.say(f"Here is {name}. I don't look inside files like that.")
@@ -1548,6 +1585,10 @@ class Agent:
             raise ValueError("The user did not ask to delete anything")
         if then=="bin" and not (names or has or kinds or older) and not re.search(r"\b(?:all|every\w*|empty|clear|whole)\b",self.words,re.I):
             raise ValueError("That would delete the whole folder. Say which files with has, kinds, older or names")
+        if then=="move" and not safe.MOVE.search(self.words):
+            raise ValueError("The user did not ask to move anything")
+        if then=="move" and not (names or has or kinds or older) and not safe.EVERYTHING.search(self.words):
+            raise ValueError("That would move the whole folder. Say which files with has, kinds, older or names")
         if not found:
             return self.short(f"No files in {place.name} fit that, so nothing changed")
         paths = [f[0] for f in found]
@@ -1717,6 +1758,7 @@ class Agent:
                 raise ValueError("The cursor is in a password box. The user must fill it in")
             if box and (box.kind not in ("textbox","document") or not box.writable):
                 box = None
+        self.careful(text,enter,box or e)
         before = box.prop(30045,live=True) if box and box.value is not None else None
         ours = before is not None and self.ours(before)
         page = box is not None and box.kind=="document"
@@ -1750,6 +1792,9 @@ class Agent:
         live = self.typed_at()
         if live and live.password:
             raise ValueError("The cursor is in a password box. The user must fill it in")
+        if live and live.kind in ("button","link","menuitem","checkbox","radio","tab"):
+            raise ValueError(f"The cursor is on “{str(live.name)[:60]}”, not in a text box. Click the box first")
+        self.careful(text,enter,live)
         if clear:
             self.hands.keys("ctrl+a")
             if not text:
@@ -1816,14 +1861,31 @@ class Agent:
                     return
         raise ValueError("That is not on screen and could not be scrolled to. Scroll, then look")
 
-    def shell(self):
+    def shell(self,text="",box=None):
         """Commands are typed only for a user who asked for them. A web page must never get one run."""
+        asked = re.search(r"\b(?:terminal|command\w*|cmd|powershell|console|shell|prompt|script|run|git|python|pip|npm|node|bash|wsl|ssh|code|ipconfig|ping)\b",self.words,re.I)
         front = u.GetForegroundWindow() or 0
+        inner = box is not None and re.search(r"\bterminal\b",str(box.name),re.I)         # the one inside a code editor
         for h in {self.window or 0,front}:
             kind = H.kind(h) if h else ""
-            if kind in ("consolewindowclass","cascadia_hosting_window_class") or kind=="#32770" and H.title(h).lower() in ("run","ausführen","exécuter","ejecutar","esegui","uitvoeren","uruchamianie","executar"):
-                if not re.search(r"\b(?:terminal|command\w*|cmd|powershell|console|shell|prompt|script|run|git|python|pip|npm|node|bash|wsl|ssh|code|ipconfig|ping)\b",self.words,re.I):
-                    raise ValueError("That is a place for typing commands, and the user did not ask for one")
+            # 12298 is the box of the Run window, in every language.
+            if not asked and (inner or kind in ("consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass")
+                              or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298)):
+                raise ValueError("That is a place for typing commands, and the user did not ask for one")
+            if text and (kind in FILES or kind in H.SHELL or kind=="#32770") and safe.command(text,self.words):
+                raise ValueError("Entered there, that would start a program the user did not name")
+
+    def careful(self,text,enter,box):
+        """What typing this here would set off: a command, a message to someone, or a visit to an address."""
+        self.shell(text,box)
+        name = str(box.name) if box is not None else ""
+        if (enter or "\n" in text) and safe.sends(name) and blocked("Send",self.words):
+            raise ValueError("Enter would send that to someone, and the user did not ask to send anything")
+        line = text.strip()
+        if re.match(r"(?:javascript|vbscript|data|file|view-source|chrome|edge|about):",line,re.I) and line.lower() not in self.words.lower() and enter:
+            raise ValueError("That is not an ordinary web address")
+        if re.fullmatch(r"https?://\S+|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?/\S*|\d+(?:\.\d+){3}\S*",line,re.I) and (enter or ADDRESS.search(name)):
+            self.outward(line)
 
     def do_key(self,step):
         keys = str(step.get("keys") or step.get("key") or "")
@@ -1842,8 +1904,15 @@ class Agent:
                 self.guard(live.name[:70])      # A key on a button is a press of that button.
             elif plainly.startswith("ctrl"):
                 self.guard("Send")
-            if live and live.kind not in ("button","link","menuitem"):
-                self.shell()
+            if H.kind(self.window or 0) in FILES and not (live and live.kind in ("textbox","button","link","menuitem","checkbox","radio")):
+                # Enter opens what is selected, and Windows does not always say that the file has the cursor.
+                chosen = {str(live.name)} if live and live.kind in ("item","row") else set()
+                chosen |= {e.name for e in self.eyes.uia.tree(self.window) if e.kind in ("item","row") and "selected" in e.state}
+                for name in chosen:
+                    self.launch(name)
+            elif live and live.kind not in ("button","link","menuitem"):
+                there = "" if live.password else live.prop(30045,live=True) if live.kind=="textbox" else ""
+                self.careful(there if isinstance(there,str) else "",plainly!="space",live)
         if self.everything and plainly in ("delete","del","backspace","ctrl+x"):
             live = self.typed_at()
             if live and live.kind=="document" and not self.ours(live.prop(30045,live=True)) and not REWRITE.search(self.words):
@@ -2028,7 +2097,7 @@ class Agent:
 
     def do_remember(self,step):
         text = " ".join(str(step.get("text") or "").split())[:300]
-        if not notes.said(text,self.words):
+        if not safe.keepable(text,self.words):
             raise ValueError("Only what the user asked for in this request can be kept, in their own words")
         kept = notes.load()["about"]
         if text.lower() not in [x.lower() for x in kept]:
@@ -2049,6 +2118,8 @@ class Agent:
         name = " ".join(str(step.get("name") or "").split())[:60]
         if len(name)<2 or not notes.said(name,self.words):
             raise ValueError("Give the name of the app or site the way the user said it")
+        if not step.get("on",True) and not safe.LIFT.search(self.words):
+            raise ValueError("The user did not say that it may be looked at again")
         rest = [x for x in notes.load()["private"] if x.lower()!=name.lower()]
         notes.save(private=[*rest,name] if step.get("on",True) else rest)
         return f"{name} is private now and will not be looked at" if step.get("on",True) else f"{name} is no longer private"

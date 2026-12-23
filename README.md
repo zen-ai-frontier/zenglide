@@ -93,6 +93,7 @@ python build.py --shortcut
 | `agent.py` | The loop: look, plan, act, check |
 | `uia.py`, `hands.py` | Reading apps, and sharing the mouse and keyboard |
 | `files.py`, `pc.py`, `research.py` | Files, the PC check-up, web look-ups and page reading |
+| `safe.py` | Rules the AI cannot talk its way around: programs, commands, sending, addresses |
 | `notes.py`, `spend.py`, `aloud.py` | What it remembers, what it cost, reading aloud |
 | `voice.py`, `ears.py`, `spoken.py`, `microphone.py` | Listening, and telling a voice from noise |
 | `wire.py`, `connection.py`, `vault.py` | Streaming, signing in, and where the key is kept |

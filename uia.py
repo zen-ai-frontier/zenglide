@@ -151,6 +151,13 @@ class Element:
                     return True
         return False
 
+    def choose(self):
+        """Select it without opening it."""
+        target = SELECT in self.can and self.pattern(SELECT)
+        if target:
+            target.call(3)
+        return bool(target)
+
     def write(self,text):
         target = self.pattern(VALUE)
         if not target:

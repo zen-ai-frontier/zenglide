@@ -7,11 +7,10 @@ import struct
 import time
 import zipfile
 from xml.etree import ElementTree
+import safe
 
 FOLDERS = ("Desktop","Documents","Downloads","Pictures","Videos","Music")
 SKIP = {"node_modules","__pycache__","venv","site-packages","appdata","$recycle.bin"}
-RUNS = {".exe",".msi",".bat",".cmd",".ps1",".vbs",".js",".jse",".wsf",".scr",".com",".pif",".reg",".hta",".lnk",".url",".jar",".msix",
-        ".appx",".appinstaller",".cpl",".dll",".py",".pyw",".pyz",".pyzw",".sh",".msc",".iso",".img",".vhd",".application",".gadget",".scf",".chm"}
 TEXT = {".txt",".md",".csv",".json",".log",".xml",".html",".htm",".yaml",".yml",".ini",".tex",".rtf",".srt",".css",".sql"}
 SECRET = re.compile(r"password|passwd|secret|credential|private.?key|\.env|\.pem|\.kdbx|\.key$|seed.?phrase|recovery.?(?:code|key)",re.I)
 
@@ -100,7 +99,7 @@ def changed(path):
 
 def show(path):
     """Open with its normal app. Programs and scripts are only shown in their folder, never run."""
-    if Path(path).suffix.lower() in RUNS:
+    if safe.runs(path):
         reveal(path)
         return False
     if c.windll.shell32.ShellExecuteW(None,"open",path,None,None,1)<=32:

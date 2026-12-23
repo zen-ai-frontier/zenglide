@@ -2,13 +2,13 @@
 from concurrent.futures import ThreadPoolExecutor,as_completed
 from html.parser import HTMLParser
 import http.client
-import ipaddress
 import json
 import re
 import socket
 import threading
 import time
 import urllib.parse
+import safe
 import spend
 from wire import PATH
 from wire import Stopped,Wire
@@ -83,7 +83,7 @@ class Page(HTMLParser):
 def public(host,port):
     """The address to connect to. Pages may never point Zenglide at this PC or the home network."""
     found = {i[4][0] for i in socket.getaddrinfo(host,port,type=socket.SOCK_STREAM)}
-    if not found or not all(ipaddress.ip_address(a.split("%")[0]).is_global for a in found):
+    if not found or not all(safe.outside(a) for a in found):
         raise ValueError("only public web pages can be read")
     return sorted(found,key=lambda a:":" in a)[0]
 
