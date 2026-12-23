@@ -1,0 +1,132 @@
+"""Loudness, noise tags and stop words in many languages.
+
+Taken from Freefall, copyright (c) 2026 Freefall contributors, MIT licence. See LICENSE.
+"""
+from __future__ import annotations
+
+import array
+import math
+import re
+import unicodedata
+
+
+def rms_dbfs(pcm: bytes) -> float:
+    s = array.array("h")
+    s.frombytes(pcm[: len(pcm) // 2 * 2])
+    if not s:
+        return -120.0
+    acc = sum(x * x for x in s) / len(s)
+    if acc <= 0:
+        return -120.0
+    return 20 * math.log10(math.sqrt(acc) / 32768.0)
+
+
+# [BLANK_AUDIO], [ Silence ], (coughs), (music), *laughs*, ♪ ... ♪
+_TAGS = re.compile(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|[♪♫]+")
+
+
+def clean_transcript(text: str) -> str:
+    """The spoken words only; "" when the transcript holds nothing but noise tags."""
+    words = _TAGS.sub(" ", text or "")
+    if not any(unicodedata.category(ch)[0] in "LN" for ch in words):
+        return ""
+    return " ".join(words.split())
+
+
+def _norm(text: str) -> str:
+    """Lower case, no punctuation except ' and -, no combining marks (Arabic
+    short vowels, decomposed accents), single spaces."""
+    s = unicodedata.normalize("NFD", text.replace("’", "'").lower())
+    s = "".join(
+        " " if unicodedata.category(ch)[0] == "P" and ch not in "'-" else ch
+        for ch in s
+        if unicodedata.category(ch) != "Mn"
+    )
+    return " ".join(s.split()).strip(" '-")
+
+
+_STOP_WORDS = {
+    # English
+    "stop",
+    "stop it",
+    "stop now",
+    "stop that",
+    "stop stop",
+    "cancel",
+    "cancel that",
+    "cancel it",
+    "abort",
+    "halt",
+    "never mind",
+    "nevermind",
+    "freeze",
+    # French
+    "arrête",
+    "arrete",
+    "arrêtez",
+    "arretez",
+    "arrête-toi",
+    "arrête toi",
+    "arrête ça",
+    "stoppe",
+    "annule",
+    "annuler",
+    # Spanish, Portuguese
+    "para",
+    "pare",
+    "detente",
+    "alto",
+    "cancela",
+    "basta",
+    "parar",
+    # German
+    "stopp",
+    "abbrechen",
+    "aufhören",
+    "hör auf",
+    # Arabic (with and without the article and hamza forms)
+    "توقف",
+    "وقف",
+    "قف",
+    "أوقف",
+    "اوقف",
+    "كفى",
+    "إلغاء",
+    "الغاء",
+    "ألغ",
+    "الغ",
+    # Hindi, Chinese, Japanese, Korean, Russian
+    "रुको",
+    "बंद करो",
+    "रुक जाओ",
+    "停",
+    "停止",
+    "停下",
+    "别动",
+    "取消",
+    "止めて",
+    "やめて",
+    "ストップ",
+    "止まれ",
+    "멈춰",
+    "그만",
+    "정지",
+    "стоп",
+    "остановись",
+    "хватит",
+    "отмена",
+}
+_STOP_WORDS = {_norm(w) for w in _STOP_WORDS}
+_POLITE = r"hey|ok|okay|please|freefall|s'il te plait|por favor|bitte|من فضلك"
+_LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
+_TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
+
+
+def is_stop(text: str) -> bool:
+    s = _norm(clean_transcript(text))
+    s = _TRAIL.sub("", _LEAD.sub("", s)).strip()
+    if s in _STOP_WORDS:
+        return True
+    # "stop, stop" / "arrête arrête"
+    parts = s.split()
+    return len(parts) in (2, 3) and len(set(parts)) == 1 and parts[0] in _STOP_WORDS
