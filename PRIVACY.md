@@ -1,6 +1,6 @@
 # What leaves your PC
 
-Zenglide has no server and collects nothing. It talks to OpenRouter with your own account, and OpenRouter passes requests to the model used. Planning, seeing and research requests ask for providers that do not collect data. Voice clips do not carry that setting, so your OpenRouter privacy settings decide.
+Zenglide has no server and collects nothing. It talks to the AI you choose, with your own account: your ChatGPT plan, OpenRouter, Claude, OpenAI, Gemini, Grok, DeepSeek or your own server. That company's own privacy terms apply. OpenRouter passes requests to the model used. With OpenRouter, planning, seeing and research requests ask for providers that do not collect data. Voice clips do not carry that setting, so your OpenRouter privacy settings decide.
 
 **Sent while a request runs**
 - What you said or typed.
@@ -14,6 +14,11 @@ Zenglide has no server and collects nothing. It talks to OpenRouter with your ow
 **Sent while the microphone is on**
 - Every phrase it hears, as a short recording. That includes other people and a video in the room. Silence and plain noise are filtered out on your PC. It is off until you turn it on, hiding Zenglide turns it off, and nothing is sent while Windows is locked.
 
+**When the Claude or ChatGPT app uses Zenglide**
+- Off until you switch it on, and you are asked before an app is let in. Then the text of the windows it works in, the titles of your open windows and pictures when it asks for them go to that app, and so to its maker, under your account there. Private apps stay out of it.
+- The app reaches Zenglide through an address that only this PC can use, with a key that is new every time Zenglide opens.
+- Switching it on adds one entry to that app's own settings file. A copy of the file from before stays beside it, ending in `.before-zenglide`. Switching it off takes the entry out.
+
 **Not sent**
 - Windows and tabs of apps or sites you called private. This goes by the name in the window title, so a site that does not show its name there is not recognised.
 - What is in password boxes.
@@ -21,13 +26,20 @@ Zenglide has no server and collects nothing. It talks to OpenRouter with your ow
 
 **Direct connections**
 - Pages it is asked to read are fetched straight from that site, without cookies. Addresses on your PC or home network are refused.
-- Signing in opens OpenRouter in your browser. It answers to an address that only your own PC can reach, open only during sign-in.
+- A site that turns that away is opened in your own browser and read there, so it sees your normal visit, with your sign-in if you have one. Checks that you are a person are always left to you.
+- Once a day it asks GitHub for the number of the newest version. Turn it off in Settings, Check for updates.
+- If your AI can't turn speech into words or search the web, that part goes to another service only if you added a key for it.
+- Signing in opens OpenRouter or OpenAI in your browser. It answers to an address that only your own PC can reach, open only during sign-in.
 
 **Kept on your PC**
-- Your OpenRouter key, in Windows Credential Manager. Account, Sign out deletes it there. You can also delete the key itself at openrouter.ai/keys.
+- Your keys, in Windows Credential Manager. Each one is only ever sent to the company it belongs to. Settings, Your AI, Sign out deletes the one in use. You can also delete a key on its maker's site.
+- Your ChatGPT sign-in, in `chatgpt.bin` in `%USERPROFILE%\.zenglide`, encrypted by Windows for your user. It goes only to OpenAI. Signing out tells OpenAI to end it.
+- The microphone test in setup stays on your PC.
 - A short list of errors, `%USERPROFILE%\.zenglide\errors.txt`, with places in the code and never words or screen text.
-- What you asked it to remember, your private apps and whether it reads aloud, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers.
+- What you asked it to remember, your private apps and your settings, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers.
 - What each part cost per day, in `spend.json` there. Amounts only.
 - History stays in memory and is gone when Zenglide closes.
+
+Settings, Safety and privacy can remove all of this at once.
 
 Close private windows before asking for something.

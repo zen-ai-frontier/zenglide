@@ -81,7 +81,9 @@ class Bar(unittest.TestCase):
 
     def test_every_button_by_click(self):
         p,app = self.panel,self.app
+        self.root.unbind("<FocusOut>")      # Other suites may take the keyboard meanwhile.
         app.session = Mock(ready=True)
+        app.session.service.name = "OpenRouter"
         self.pump(.7)
         with patch.object(app.voice,"start") as talk:
             self.click(*p.circle_at())
@@ -93,16 +95,18 @@ class Bar(unittest.TestCase):
         self.pump(.5)
         self.assertTrue(p.menu_open)
         opened = []
-        p.items = [(n,i,(lambda n=n:opened.append(n)) if n!="Help" else p.help) for n,i,_ in p.items]
-        for index,(name,_,_) in enumerate(p.items):
-            p.page,p.menu_open = "menu",True
+        items = p.items = [x._replace(act=(lambda n=x.label:opened.append(n)) if x.label!="What you can say" else p.help) for x in p.items]
+        for index,(name,*_) in enumerate(items):
+            p.turn("",0,items)
+            p.menu_open = True
             self.pump(.5)
             a,b,r,_ = p.drop_box()
-            self.click((a+r)/2,b+p.px(8+42*(index+.5)))
+            top,tall = p.rows()[index]
+            self.click((a+r)/2,b+p.px(top+tall/2))
             self.pump(.2)
-            if name=="Help":
-                self.assertEqual((p.page,p.menu_open),("help",True))
-        self.assertEqual(opened,["Account","History","Read replies aloud","Hide","Quit"])
+            if name=="What you can say":
+                self.assertEqual((p.title,p.menu_open),("What you can say",True))
+        self.assertEqual(opened[1:],["Settings","History","Hide","Quit"])
         p.close_menu()
         p.line.set("hello")
         self.pump(.6)
@@ -191,17 +195,18 @@ class Bar(unittest.TestCase):
         """After signing in there are three things to try, each one click away."""
         p,app = self.panel,self.app
         app.session = Mock(ready=True)
+        app.session.service.name = "your ChatGPT plan"
         with patch.object(app,"enable_ai"),patch.object(app,"tell") as tell:
             app.connected()
             self.pump(.7)
             self.assertEqual((len(p.items),p.menu_open),(3,True))
             a,b,r,_ = p.drop_box()
-            self.click((a+r)/2,b+p.px(8+42*.5))
+            self.click((a+r)/2,b+p.px(8+46*.5))
             self.pump(.3)
             tell.assert_called_once_with(p.tries[0][0])
         with patch("shortcut.place",return_value=Path("nowhere")),patch("shortcut.add") as add:
             p.menu()
-            self.assertEqual([i[0] for i in p.items],["Account","History","Help","Read replies aloud","Add to Start menu","Hide","Quit"])
+            self.assertEqual([i[0] for i in p.items],["Using your ChatGPT plan","Settings","What you can say","History","Add to Start menu","Hide","Quit"])
             p.pin()
             add.assert_called_once()
 

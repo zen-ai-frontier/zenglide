@@ -15,7 +15,9 @@ import aloud
 import mark
 import notes
 import shortcut
-from mark import STEPS as TURN
+import summon
+from collections import namedtuple
+from mark import STEPS as TURN,blend,icons
 from pointer import Surface,artwork
 from faults import note
 from summon import TOGGLE
@@ -25,17 +27,22 @@ SEND,STOP = ("#e6ebf7","#12151b"),("#3b2a31","#ffb7ba")       # the disc and the
 MUTED = "#b9c7df"
 LIGHT = "#232731"
 
-WIDTH,HEIGHT = 460,412          # surface, in DIP
+WIDTH,HEIGHT = 460,584          # surface, in DIP
 PILL_TOP,PILL_H,PAD = 60,46,20  # pill box and shadow margin
 CIRCLE = 62
 SMALL,OPEN = 268,412
-ROW = 42
+ROW = 46
 ICONS = {"mic":"\ue720","send":"\ue74a","stop":"\ue71a","more":"\ue712","close":"\ue8bb"}
 WORDS = {"Checking":"Looking","Focusing":"Looking","Observing":"Looking","Thinking":"Thinking","Click":"Clicking",
          "Type":"Typing","Scroll Down":"Scrolling","Scroll Up":"Scrolling"}
-HELP = ("Click the circle and talk, or type here.","The mic stays on until you click it again.","Ctrl+Shift+Space talks from anywhere.",
-        TOGGLE+" hides or shows Zenglide.","“Research green tea and write 200 words”","“Close every tab about shoes”",
-        "“Make the video, wait for it, then post it”","Keep using your PC. Esc or Stop ends a task.")
+HELP = (("Click the circle and talk","Or type here. Click again to turn the mic off","\ue720"),("Use {talk} from anywhere","{toggle} hides or shows Zenglide","\ue765"),
+        ("Keep using your PC meanwhile","Esc or Stop ends a task","\ue7f4"))
+TRY = ("Close every tab about shoes","Write 200 words about green tea","Tidy my Downloads folder")       # pressing one puts it in the bar
+
+
+ASKS = {"matters":("Only when it matters","Before paying, sending, deleting, installing"),"every":("Before every step","Each click and everything it types"),
+        "never":("Never","It gets on with it. Esc always stops it")}
+Item = namedtuple("Item","label icon act value on stay sub",defaults=(None,None,False,None))     # on: a switch. stay: the menu stays open
 
 
 class Spring:
@@ -122,14 +129,6 @@ def nine(art,cap,w,h):
     return out
 
 
-def icons(size):
-    """Windows 11 calls its icon font one thing and Windows 10 another. The signs used are in both."""
-    try:
-        return ImageFont.truetype("SegoeIcons.ttf",size)
-    except OSError:
-        return ImageFont.truetype("segmdl2.ttf",size)
-
-
 class Panel:
     def __init__(self,app):
         self.app = app
@@ -171,6 +170,9 @@ class Panel:
         self.drag = None
         self.over = self.pointer = None
         self.shake = 0
+        moves = wt.BOOL(True)
+        c.windll.user32.SystemParametersInfoW(0x1042,0,c.byref(moves),0)
+        self.lively = bool(moves.value)         # Windows can be told to go without animations.
         self.dead = False
         self.frames = 0
         self.width = Spring(SMALL,360,30)
@@ -178,18 +180,28 @@ class Panel:
         self.y = Spring(-70,260,24)
         self.y.goal = 0
         self.drop = Spring(0,380,33)
+        self.tall = Spring(0,420,36)            # how high the sheet is, which changes from page to page
+        self.slide = Spring(0,300,30)           # a page on its way in: 1 from the right, -1 from the left
+        self.squash = Spring(0,700,38)
+        self.knobs = {}                         # the switches that are on their way over
+        self.title,self.depth = "",0
         self.row = Spring(0,520,40)
+        self.row_h = Spring(ROW,520,40)
         self.row_on = Spring(0)
         self.bloom = Spring(.4,300,16)
         self.bloom.goal = 1
         self.buttons = {"mic":Button(2),"send":Button(2),"more":Button(1),"close":Button(0),"stop":Button(0)}
-        self.items = [("Account","\ue77b",app.connect),("History","\ue81c",app.history.show),
-                      ("Help","\ue897",self.help),("Hide","\ue70e",self.hide),("Quit","\ue7e8",app.close)]
-        self.main = self.items
-        self.tries = [(text,"\ue768",lambda t=text:app.tell(t)) for text in ("Find lo-fi on YouTube","Write a poem in Notepad","What is on my screen?")]
+        self.items = self.main = [Item("Settings","\ue713",self.settings,stay=True),Item("What you can say","\ue8bd",self.help,stay=True),
+                                  Item("History","\ue81c",app.history.show),Item("Hide","\ue70e",self.hide,TOGGLE),Item("Quit","\ue7e8",app.close)]
+        self.asking = None                      # the question that is waiting for a yes or a no
+        self.recording = False                  # the next keys become the shortcut
+        self.remark = None                      # a line under the shortcut page
+        self.tries = [Item(text,"\ue768",lambda t=text:app.tell(t)) for text in ("Find lo-fi on YouTube","Write a poem in Notepad","What is on my screen?")]
 
         self.font = ImageFont.truetype("segoeui.ttf",p(15))
         self.bold = ImageFont.truetype("seguisb.ttf",p(15))
+        self.little = ImageFont.truetype("segoeui.ttf",p(12.5))
+        self.large = ImageFont.truetype("seguisb.ttf",p(17.5))
         self.icon_font = icons(p(16)*4)
         self.cache = {}
         self.pill = slab(p(PILL_H)+8,p(PILL_H),p(PILL_H)//2,p(PAD))
@@ -258,11 +270,27 @@ class Panel:
         _,_,right,_ = self.pill_box()
         return right-self.px(24+36*button.slot),self.px(PILL_TOP+PILL_H/2)
 
+    def rows(self):
+        """(top, height) of every row. Lower on a long list, higher when it says more."""
+        out,y = [],8
+        for item in self.items:
+            tall = 56 if item.sub else 28 if len(self.items)>10 else ROW
+            out.append((y,tall))
+            y += tall
+        return out
+
+    def full(self):
+        """How tall the open sheet should be."""
+        if self.page=="ask":
+            return self.ask_size()
+        top,tall = self.rows()[-1]
+        return top+tall+8
+
     def drop_height(self):
-        return self.drop.x*(len(self.items)*ROW+16 if self.page=="menu" else len(HELP)*28+26)
+        return self.drop.x*self.tall.x
 
     def drop_box(self):
-        left = self.W/2-self.px(128 if self.page=="menu" else 178)
+        left = self.W/2-self.px(178)
         top = self.px(PILL_TOP+PILL_H+8)
         return left,top,self.W-left,top+self.px(max(0,self.drop_height()))
 
@@ -271,8 +299,12 @@ class Panel:
             a,b,r,d = self.drop_box()
             if a<=x<=r and b<=y<=d:
                 if self.page=="menu":
-                    index = int((y-b-self.px(8))/self.px(ROW))
-                    return ("item",max(0,min(index,len(self.items)-1)))
+                    at = (y-b)/self.scale
+                    return ("item",next((i for i,(top,tall) in enumerate(self.rows()) if at<top+tall),len(self.items)-1))
+                if self.page=="ask":
+                    for i,(x1,y1,x2,y2) in enumerate(self.ask_spots()):
+                        if x1<=x<=x2 and y1<=y<=y2:
+                            return ("answer",i)
                 return ("sheet",0)
         for name,button in self.buttons.items():
             bx,by = self.slot(button)
@@ -353,6 +385,8 @@ class Panel:
         self.root.focus_force()
 
     def voice(self):
+        if self.recording:
+            return
         self.close_menu()
         app = self.app
         if app.voice.recorder:
@@ -390,14 +424,216 @@ class Panel:
         if self.menu_open:
             self.close_menu()
         else:
-            self.items = self.main if shortcut.place().exists() else [*self.main[:3],("Add to Start menu","\ue710",self.pin),*self.main[3:]]
-            on = notes.load()["aloud"]
-            self.items = [*self.items[:3],("Stop reading aloud" if on else "Read replies aloud","\ue767",self.loudly),*self.items[3:]]
-            self.page,self.menu_open = "menu",True
+            self.start_page()
+            self.menu_open = True
             self.grab()
 
+    def start_page(self):
+        app,main = self.app,self.main
+        if app.news:
+            main = [main[0]._replace(value="New"),*main[1:]]
+        name = app.session.service.name if app.session.ready else "Claude or ChatGPT" if app.way_in else ""
+        # Who is thinking and what is allowed, before anything else.
+        top = Item(f"Using {name[0].lower()+name[1:] if name.startswith('Your') else name}","\uea18",self.safety,sub={"matters":"Asks before anything that matters","every":"Asks before every step","never":"Never asks first. Esc stops it"}[notes.load()["ask"]]) if name else \
+              Item("Connect your AI","\ue945",app.connect,sub="Use a plan you already have, or a key")
+        self.turn("",0,[top,*main[:3],*([] if shortcut.place().exists() else [Item("Add to Start menu","\ue710",self.pin)]),*main[3:]])
+
     def close_menu(self):
+        if self.asking:
+            return                      # Only an answer takes the question away.
         self.menu_open = False
+        self.record(False)
+
+    # ---- settings ---------------------------------------------------------------
+
+    def turn_to(self,title,back,items):
+        """Another page of the menu, in the same place."""
+        self.turn(title,1 if title=="Settings" else 2,[Item(title,"\ue72b",back,stay=True),*items])
+        self.menu_open = True
+
+    def turn(self,title,depth,items):
+        """Deeper pages come in from the right and the way back from the left. The same page only shows what changed."""
+        if self.menu_open and self.page=="menu" and title!=self.title and self.lively:
+            self.slide.x,self.slide.v,self.slide.goal = (1. if depth>=self.depth else -1.),0.,0.
+        if title!=self.title:
+            self.knobs = {}
+            self.row_on.snap(0)
+        self.items,self.title,self.depth,self.page = items,title,depth,"menu"
+
+    def settings(self):
+        got,app = notes.load(),self.app
+        self.record(False)
+        name = app.session.service.name if app.session.ready else "Not connected"
+        items = [Item("Your AI","\ue945",app.connect,"ChatGPT plan" if app.session.ready and app.session.service.id=="chatgpt" else str(name)),
+                 Item("Claude and ChatGPT apps","\ue71b",self.others,"On" if app.way_in else "Off"),
+                 Item("Voice","\ue720",self.voices,dict(notes.LANGUAGES)[got["language"]],stay=True),
+                 Item("Ask before","\ue8d7",self.asks,{"matters":"When it matters","every":"Every step","never":"Never"}[got["ask"]],stay=True),
+                 Item("Shortcut","\ue765",self.keys,summon.pretty(got["shortcut"]),stay=True),
+                 Item("Safety and privacy","\uea18",self.safety),
+                 Item("More","\ue712",self.more,"New" if app.news else None,stay=True)]
+        self.turn_to("Settings",self.start_page,items)
+
+    def more(self):
+        got,app = notes.load(),self.app
+        self.turn_to("More",self.settings,[
+            Item("Read replies aloud","\ue767",self.loudly,on=got["aloud"],stay=True),
+            Item("Open with Windows","\ue7e8",self.login,on=shortcut.startup().exists(),stay=True),
+            Item(f"Get Zenglide {app.news}","\ue896",self.get_news,"New") if app.news else
+            Item("Check for updates","\ue895",self.updating,on=got["updates"],stay=True),
+            Item("What it remembers","\ue70b",self.remembered,str(len(got["about"])+len(got["private"]) or "Nothing yet")),
+            Item("Set up again","\ue72c",app.guide)])
+
+    def others(self):
+        self.app.connect(False)
+        self.app.account.apps()
+
+    def safety(self):
+        from safety import show
+        show(self.app)
+
+    def voices(self):
+        now = notes.load()["language"]
+        def pick(code):
+            notes.save(language=code)
+            self.app.voice.language = code
+            self.voices()
+        ears = self.app.session.ears()
+        items = [Item(name,"\ue73e" if code==now else "",lambda c=code:pick(c),stay=True) for code,name in notes.LANGUAGES]
+        if not ears:
+            items = [Item("Add a key for voice","\ue710",self.ears)]
+        self.turn_to("What you speak" if ears else "Voice",self.settings,items)
+
+    def ears(self):
+        self.app.connect()
+        self.app.account.paste(voice=True)
+
+    def asks(self):
+        now = notes.load()["ask"]
+        def pick(name):
+            notes.save(ask=name)
+            self.asks()
+        self.turn_to("Ask before",self.settings,[Item(title,"\ue73e" if name==now else "",lambda n=name:pick(n),stay=True,sub=text) for name,(title,text) in ASKS.items()])
+
+    def keys(self,wrong=None):
+        got = notes.load()["shortcut"]
+        items = [Item("Press the new keys now" if self.recording else "Use other keys","\ue765",lambda:self.record(not self.recording),
+                      "Esc cancels" if self.recording else summon.pretty(got),stay=True)]
+        if got!=notes.SHORTCUT and not self.recording:
+            items.append(Item("Back to "+summon.pretty(notes.SHORTCUT),"\ue7a7",lambda:self.keys(self.app.rekey(notes.SHORTCUT)),stay=True))
+        if wrong:
+            first,_,rest = wrong.partition(". ")
+            items.append(Item(first.rstrip("."),"\ue7ba",lambda:None,stay=True,sub=rest or "Try other keys"))
+        self.turn_to("Shortcut for talking",self.settings,items)
+
+    def record(self,on):
+        """Let the next keys through to here, instead of to what they do now."""
+        if on==self.recording:
+            return
+        self.recording = on
+        if self.app.summon:
+            self.app.summon.rest() if on else self.app.summon.use(notes.load()["shortcut"])
+        if on:
+            self.grab()
+            self.keys()
+
+    def recorded(self,event):
+        if event.keysym in ("Control_L","Control_R","Shift_L","Shift_R","Alt_L","Alt_R","Win_L","Win_R"):
+            return
+        wrong = self.app.rekey(summon.spelled(event.keycode,summon.held()))
+        if not wrong:
+            self.recording = False
+        self.keys(wrong)
+
+    def login(self):
+        try:
+            shortcut.at_login(not shortcut.startup().exists())
+        except (OSError,KeyError) as exc:
+            note(exc)
+            self.app.overlay.answers.show("Windows didn't allow that.")
+        self.more()
+
+    def updating(self):
+        notes.save(updates=not notes.load()["updates"])
+        self.more()
+
+    def get_news(self):
+        from hands import browse
+        import updates
+        browse(updates.PAGE)
+
+    def remembered(self):
+        from memory import show
+        show(self.app)
+
+    # ---- a question ---------------------------------------------------------------
+
+    def question(self,q):
+        """Something is waiting for the user's yes. The bar opens and stays open until there is an answer."""
+        self.record(False)
+        self.asking = q
+        self.page,self.menu_open = "ask",True
+        self.drop.x = min(self.drop.x,.5)
+        self.bloom.v += 5
+        limit = self.px(2*178-44)
+        lines,line = [],""
+        for word in q.detail.split():
+            while self.font.getlength(word)>limit:          # an address without a space in it
+                cut = max(1,int(len(word)*limit/self.font.getlength(word))-1)
+                lines += [line] if line else []
+                lines.append(word[:cut])
+                line,word = "",word[cut:]
+            trial = (line+" "+word).strip()
+            if self.font.getlength(trial)>limit:
+                lines.append(line)
+                line = word
+            else:
+                line = trial
+        lines.append(line)
+        self.ask_lines = lines[:9]+(["…"] if len(lines)>9 else [])
+
+    def answered(self):
+        """It was answered, or the task ended."""
+        if self.asking:
+            self.asking = None
+            self.menu_open = False
+
+    def ask_size(self):
+        return 46+22*len(getattr(self,"ask_lines",()))+74
+
+    def ask_spots(self):
+        a,b,r,_ = self.drop_box()
+        p = self.px
+        y,mid = b+p(self.ask_size()-60),(a+r)/2
+        return (a+p(18),y,mid-p(5),y+p(42)),(mid+p(5),y,r-p(18),y+p(42))
+
+    def answer(self,index):
+        q = self.asking
+        if q and q.reply is None and time.monotonic()-q.asked>.45:      # A click meant for what was there before does not count.
+            q.reply = index==1
+
+    def draw_ask(self,canvas,a,b,r,d,alpha,lift):
+        p,q = self.px,self.asking
+        if q:
+            self.asked_title = q.title,q.strong
+        title,strong = getattr(self,"asked_title",("",False))
+        def put(layer,x,y):
+            if y+layer.height<d+p(4):
+                self.stamp(canvas,layer,x,y,alpha)
+        put(self.words(title,self.large,INK),a+p(22),b+p(14)-lift)
+        for i,line in enumerate(self.ask_lines):
+            put(self.words(line,self.font,"#b6c0d4"),a+p(22),b+p(42+22*i)-lift)
+        for i,(x1,y1,x2,y2) in enumerate(self.ask_spots()):
+            over = self.over==("answer",i)
+            fill,ink = (("#ffffff" if over else "#e6ebf7"),"#12151b") if i else (("#343b4b" if over else "#262c38"),"#eef2fb")
+            key = "answer",i,over,round(x2-x1)
+            if key not in self.cache:
+                k = 4
+                im = Image.new("RGBA",(round(x2-x1)*k,p(42)*k))
+                ImageDraw.Draw(im).rounded_rectangle((0,0,im.width-1,im.height-1),p(21)*k,fill=fill)
+                im = im.resize((round(x2-x1),p(42)),Image.Resampling.LANCZOS)
+                ImageDraw.Draw(im).text((im.width/2,im.height/2),("Don't","Allow")[i],font=self.bold,fill=ink,anchor="mm")
+                self.cache[key] = im
+            put(self.cache[key],x1,y1-lift)
 
     def hide(self):
         self.tuck(True)
@@ -409,6 +645,7 @@ class Panel:
         text = "I'll read my replies out loud now. Esc stops me." if on else "Okay, I'll stay quiet."
         self.app.overlay.answers.show(text)
         aloud.say(text) if on else aloud.hush()
+        self.more()
 
     def pin(self):
         try:
@@ -422,19 +659,28 @@ class Panel:
     def welcome(self):
         """The first minute: what to do, and three things to try with one click."""
         self.show()
-        self.items = self.tries
-        self.page,self.menu_open = "menu",True
+        self.turn("",0,self.tries)
+        self.menu_open = True
         self.bloom.v += 7
         self.grab()
         self.app.overlay.answers.show("Click the circle and talk, or pick one of these to see it work.","You're ready",pinned=True)
 
     def help(self):
-        self.page,self.menu_open = "help",True
-        self.drop.x = .55
+        words = {"talk":summon.pretty(notes.load()["shortcut"]),"toggle":TOGGLE}
+        def say(text):
+            self.close_menu()
+            self.draft(text)
+        self.turn_to("What you can say",self.start_page,[*(Item(a.format(**words),icon,lambda:None,stay=True,sub=b.format(**words)) for a,b,icon in HELP),
+                                                         *(Item(f"“{text}”","\ue768",lambda t=text:say(t)) for text in TRY)])
 
     def escape(self,_=None):
         aloud.hush()
-        if self.menu_open:
+        if self.recording:
+            self.record(False)
+            self.keys()
+        elif self.asking:
+            self.app.finish("Stopped")
+        elif self.menu_open:
             self.close_menu()
         elif self.just_ended():
             pass
@@ -465,7 +711,7 @@ class Panel:
             self.buttons[target[1]].press.goal = 1
         elif target and target[0]=="circle":
             self.bloom.goal = .9
-        if not target or target[0] not in ("item","sheet") and target!=("button","more"):
+        if not target or target[0] not in ("item","sheet","answer") and target!=("button","more"):
             self.close_menu()
         if target and not self.app.active:
             self.grab()
@@ -502,10 +748,14 @@ class Panel:
             self.voice()
         elif kind=="item":
             # Let the press be seen, then close and act.
+            if value>=len(self.items):
+                return
             action = self.items[value][2]
-            if action!=self.help:
+            if not getattr(self.items[value],"stay",False):
                 self.close_menu()
             self.root.after(90,action)
+        elif kind=="answer":
+            self.answer(value)
         elif kind=="pill" and not self.app.session.ready:
             self.app.connect()
         elif kind=="pill" and self.mode()=="idle":
@@ -519,10 +769,6 @@ class Panel:
         self.over = self.hit(event.x,event.y)
         self.root.configure(cursor="xterm" if self.over and self.over[0]=="pill" and self.mode()=="idle"
                             else "hand2" if self.over and self.over[0]!="sheet" else "arrow")
-        if self.over and self.over[0]=="item":
-            if not self.row_on.goal:
-                self.row.snap(self.over[1])
-            self.row.goal = self.over[1]
 
     def leave(self,_):
         self.over = self.pointer = None
@@ -541,6 +787,9 @@ class Panel:
         return hasattr(self.app.turn,"hear") or self.listening and self.app.voice.recorder is not None and not self.app.active
 
     def key(self,event):
+        if self.recording and event.widget is self.root:
+            self.recorded(event)
+            return "break"
         if event.widget is not self.root or self.app.active and not self.open_ended():
             return None
         text,i = self.line.get(),self.caret
@@ -617,7 +866,7 @@ class Panel:
         return self.blooms[min(ready,key=lambda i:min(abs(i-index),TURN-abs(i-index)))]
 
     def words(self,text,font,color):
-        key = "text",text,font is self.bold,color
+        key = "text",text,id(font),color
         if key not in self.cache:
             if len(self.cache)>160:
                 self.cache.clear()
@@ -691,7 +940,19 @@ class Panel:
             button.shown.goal = float(name in visible)
             button.hover.goal = float(self.over==("button",name))
         self.drop.goal = float(self.menu_open)
-        self.row_on.goal = float(bool(self.menu_open and self.over and self.over[0]=="item"))
+        self.tall.goal = float(self.full())
+        if self.drop.x<.02 or not self.lively:
+            self.tall.snap(self.tall.goal)
+            self.slide.snap(0)
+        on = self.menu_open and self.over and self.over[0]=="item" and self.over[1]<len(self.items)
+        if on:
+            top,tall = self.rows()[self.over[1]]
+            if not self.row_on.goal:
+                self.row.snap(top)
+                self.row_h.snap(tall)
+            self.row.goal,self.row_h.goal = float(top),float(tall)
+        self.row_on.goal = float(bool(on))
+        self.squash.goal = float(bool(self.drag and self.drag[2] and self.drag[2][0]=="item"))
         if not (self.drag and self.drag[3]):
             self.x.goal = self.rest(self.anchor,self.width.x)
             # The pill edge must not lag behind its own width near a dock.
@@ -712,7 +973,7 @@ class Panel:
         if self.tucked and self.y.x<-100 and not self.listening:
             return False,False              # Out of sight, so nothing to paint.
         self.targets(mode)
-        springs = [self.width,self.x,self.y,self.drop,self.row,self.row_on,self.bloom,
+        springs = [self.width,self.x,self.y,self.drop,self.tall,self.slide,self.squash,*self.knobs.values(),self.row,self.row_h,self.row_on,self.bloom,
                    self.hearing,self.away,
                    *[s for b in self.buttons.values() for s in b.springs]]
         self.hearing.goal = float(self.listening)
@@ -1001,24 +1262,124 @@ class Panel:
         sheet = nine(self.sheet,pad+p(19),round(r-a)+2*pad,max(round(d-b),p(40))+2*pad)
         self.stamp(canvas,sheet,a-pad,b-pad,alpha)
         lift = (1-self.drop.x)*p(10)
-        if self.page=="help":
-            for i,line in enumerate(HELP):
-                y = b+p(13+28*i)-lift
-                if y+p(26)<d:
-                    quote = line.startswith("“")
-                    self.stamp(canvas,self.words(line,self.font,"#eef2fb" if quote else "#a3adc2"),a+p(20),y,alpha)
+        if self.page=="ask":
+            self.draw_ask(canvas,a,b,r,d,alpha,lift)
             return
+        open_ = max(0,min(1,self.drop.x))*max(0,1-abs(self.slide.x))
+        n = len(self.items)
         if self.row_on.x>.01:
-            glass = nine(self.glass,p(12),round(r-a)-p(16),p(ROW-4))
-            self.stamp(canvas,glass,a+p(8),b+p(10)+self.row.x*p(ROW)-lift,self.row_on.x*alpha)
-        for i,(label,icon,_) in enumerate(self.items):
-            y = b+p(8)+(i+.5)*p(ROW)-lift
-            if y+p(14)>d:
+            glass = nine(self.glass,p(12),round(r-a)-p(16),p(self.row_h.x-4))
+            self.stamp(canvas,glass,a+p(8),b+p(self.row.x+2),self.row_on.x*alpha*open_)
+        for i,((label,icon,_,value,on,stay,sub),(top,tall)) in enumerate(zip(self.items,self.rows())):
+            # Each row follows a moment after the one above it.
+            t = max(0,min(1,open_*(1+.09*n)-.09*i))
+            show = t*alpha
+            y = b+p(top+tall/2+(1-t)*9)
+            if y+p(tall/2-4)>d:
                 break
-            tone = "#dfe5f2"
-            size = p(24)
-            self.stamp(canvas,self.icon(icon,tone,size),a+p(20),y-size/2,alpha)
-            self.stamp(canvas,self.words(label,self.font,tone),a+p(56),y-p(13),alpha)
+            x = a+p(self.slide.x*26)
+            hot = max(0,1-abs(self.row.x-top)/tall)*max(0,min(1,self.row_on.x))
+            dense,head = tall<ROW,icon=="\ue72b"
+            choice = icon in ("","\ue73e") and on is None
+            size = max(2,round(p(18 if dense or choice else 32)*(1-.1*self.squash.x*hot)/2)*2)
+            middle = x+p(32)
+            if choice:
+                self.stamp(canvas,self.dot(size,bool(icon)),middle-size/2,y-size/2,show)
+            else:
+                tint = None if head else i/max(1,n-1)
+                self.stamp(canvas,self.chip(icon,tint,size,False),middle-size/2,y-size/2,show*(1-hot))
+                self.stamp(canvas,self.chip(icon,tint,size,True),middle-size/2,y-size/2,show*hot)
+            left = x+p(60)
+            font = self.large if head else self.font if dense else self.bold
+            right = r-p(20)
+            if stay and on is None and not choice and not head and value!="Esc cancels" and self.title!="What you can say" and self.leads(label):
+                arrow = self.icon("\ue76c","#8f9bb3",p(24)//4*2)
+                self.stamp(canvas,arrow,right-arrow.width+p(3*hot),y-arrow.height/2,show*(.55+.45*hot))
+                right -= p(18)
+            if value:
+                layer = self.badge(value) if value=="New" else self.words(value,self.little,"#a3adc2")
+                right -= layer.width
+                self.stamp(canvas,layer,right,y-layer.height/2,show)
+                right -= p(8)
+            if on is not None:
+                knob = self.knobs.setdefault(label,Spring(float(on),420,32))
+                knob.goal = float(on)
+                self.stamp(canvas,self.switch(knob.x),right-p(38),y-p(11),show)
+                right -= p(46)
+            self.stamp(canvas,self.words(self.fit(label,font,right-left),font,INK),left,y-p(13 if not sub else 23),show)
+            if sub:
+                self.stamp(canvas,self.words(self.fit(sub,self.little,right-left),self.little,"#a3adc2"),left,y-p(3),show)
+
+    def leads(self,label):
+        """Whether pressing it opens another page here."""
+        return label in ("Settings","What you can say","Voice","Ask before","Shortcut","More")
+
+    def fit(self,text,font,wide):
+        """Never over the edge, in any language or with any key's name."""
+        if font.getlength(text)<=wide:
+            return text
+        while text and font.getlength(text+"…")>wide:
+            text = text[:-1]
+        return text.rstrip()+"…"
+
+    def chip(self,icon,tint,size,hot):
+        """A sign on its own small tile, in the colours of the circle."""
+        key = "chip",icon,tint,size,hot
+        if key not in self.cache:
+            k = 4
+            n = size*k
+            mask = Image.new("L",(n,n))
+            ImageDraw.Draw(mask).rounded_rectangle((0,0,n-1,n-1),n*.31,fill=255)
+            mask = mask.resize((size,size),Image.Resampling.LANCZOS)
+            a,b = ((195,205,224),(195,205,224)) if tint is None else (blend(tint),blend(min(1,tint+.28)))
+            slope = Image.linear_gradient("L").resize((size,size))
+            tile = Image.composite(Image.new("RGB",(size,size),b),Image.new("RGB",(size,size),a),slope).convert("RGBA")
+            tile.putalpha(mask if hot else mask.point(lambda v:round(v*.17)))
+            glyph = self.icon(icon,"#12151b" if hot else "#%02x%02x%02x"%a,round(size*.72/2)*2)
+            tile.alpha_composite(glyph,((size-glyph.width)//2,)*2)
+            self.cache[key] = tile
+        return self.cache[key]
+
+    def dot(self,size,on):
+        """One of a list was picked, or can be."""
+        key = "dot",size,on
+        if key not in self.cache:
+            n = size*4
+            im = Image.new("RGBA",(n,n))
+            e = ImageDraw.Draw(im)
+            e.ellipse((4,4,n-4,n-4),fill="#86facc" if on else None,outline=None if on else "#6b7690",width=round(5*self.scale))
+            if on:
+                e.line((n*.28,n*.52,n*.44,n*.67,n*.73,n*.35),fill="#12151b",width=round(n*.11),joint="curve")
+            self.cache[key] = im.resize((size,size),Image.Resampling.LANCZOS)
+        return self.cache[key]
+
+    def badge(self,text):
+        key = "badge",text
+        if key not in self.cache:
+            w,h = round(self.little.getlength(text))+self.px(16),self.px(20)
+            im = Image.new("RGBA",(w*4,h*4))
+            ImageDraw.Draw(im).rounded_rectangle((0,0,w*4-1,h*4-1),h*2,fill="#86facc")
+            im = im.resize((w,h),Image.Resampling.LANCZOS)
+            ImageDraw.Draw(im).text((w/2,h/2),text,font=self.little,fill="#12151b",anchor="mm")
+            self.cache[key] = im
+        return self.cache[key]
+
+    def switch(self,t):
+        """Anywhere between off and on, so it glides over."""
+        t = round(max(0,min(1,t))*16)/16
+        key = "switch",t
+        if key not in self.cache:
+            k = 4
+            w,h = self.px(38),self.px(22)
+            im = Image.new("RGBA",(w*k,h*k))
+            d = ImageDraw.Draw(im)
+            mix = lambda a,b:tuple(round(x+(y-x)*t) for x,y in zip(a,b))
+            d.rounded_rectangle((0,0,w*k-1,h*k-1),h*k/2,fill=mix((58,65,82),(134,250,204)))
+            n = h*k*.15
+            x = n+(w*k-h*k)*t
+            d.ellipse((x,n,x+h*k-2*n,h*k-n),fill=mix((214,222,238),(18,21,27)))
+            self.cache[key] = im.resize((w,h),Image.Resampling.LANCZOS)
+        return self.cache[key]
 
     def loop(self):
         if self.dead:

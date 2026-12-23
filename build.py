@@ -15,14 +15,19 @@ import zipfile
 here = Path(__file__).resolve().parent
 out = here/"dist"
 sys.path.insert(0,str(here))
-PARTS = ("agent","aloud","answers","bar","card","connection","desktop","ears","faults","files","halo","hands","history","ink","mark","notes","microphone",
-         "overlay","panel","pc","pointer","research","shortcut","safe","spend","spoken","summon","uia","vault","voice","wire")
-MAIN = """try:
-    import desktop
-    desktop.main()
+PARTS = ("agent","aloud","answers","bar","brain","bridge","card","connection","desktop","door","ears","faults","files","halo","hands","history","ink","mark","memory","notes","microphone",
+         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","spend","spoken","summon","uia","updates","vault","voice","wire")
+MAIN = """import os
+import sys
+try:
+    if os.environ.get('ZENGLIDE_BRIDGE') or '--bridge' in sys.argv:
+        import bridge
+        bridge.main()
+    else:
+        import desktop
+        desktop.main()
 except Exception as exc:
-    import sys
-    if '--smoke' in sys.argv:
+    if '--smoke' in sys.argv or os.environ.get('ZENGLIDE_BRIDGE'):
         raise
     import ctypes
     ctypes.windll.user32.MessageBoxW(None,str(exc),'Zenglide',16)
@@ -45,24 +50,25 @@ def app():
 
 # What the app never touches, so a friend's download stays small.
 SKIP = {"site-packages","unittest","test","tests","idlelib","turtledemo","ensurepip","lib2to3","pydoc_data","__pycache__","distutils","venv","msilib",
-        "sqlite3","dbm","curses","wsgiref","xmlrpc","tomllib","multiprocessing","asyncio"}
+        "sqlite3","dbm","curses","wsgiref","xmlrpc","multiprocessing","asyncio"}
 DLLS = ("_bz2","_ctypes","_decimal","_elementtree","_hashlib","_lzma","_queue","_socket","_ssl","_tkinter","_uuid","_wmi","pyexpat","select",
         "unicodedata","winsound")
 READ = """ZENGLIDE
 
 1. Unzip this folder and put it anywhere you like.
 2. Open Zenglide.exe
-3. Press "Sign in". It uses your own OpenRouter account, so a few dollars of credit there is what it runs on.
+3. Follow the setup. It takes about a minute. Zenglide runs on an AI account of your own (OpenRouter, Claude, OpenAI, Gemini
+   and others work), so a few dollars of credit there is what it needs.
 4. Click the circle and talk, or type in the bar.
 
 Ctrl+Shift+Space   turns the microphone on from anywhere
 Esc                stops what it is doing
 Ctrl+Alt+Z         hides it or brings it back
 
-It does what you ask without asking again, so say what you mean.
+You choose in Settings when it asks before it acts.
 While the microphone is on, what it hears is sent to be turned into text. Click the circle again to turn it off.
 
-To remove it: menu, Account, Sign out, then menu, Quit. Then delete this folder, and Zenglide in the Start menu if you added it.
+To remove it: menu, Settings, Your AI, Sign out, then menu, Quit. Then delete this folder, and Zenglide in the Start menu if you added it.
 The only other things are what you asked it to remember, what it cost and a short list of errors, in the folder .zenglide in your user folder. Delete that too.
 
 Zenglide.exe is the ordinary signed Python program with a new name. The code it runs is in Zenglide.pyzw, which opens like a zip.

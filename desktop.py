@@ -10,6 +10,7 @@ import tkinter as tk
 from concurrent.futures import ThreadPoolExecutor
 
 from connection import Session
+import door
 from panel import Panel
 from voice import Voice
 from ears import off
@@ -19,7 +20,9 @@ from hands import Apps,Hands,front_window
 import aloud
 import notes
 import summon
-from wire import Race
+from wire import Race,Wire
+import shortcut
+import updates
 from overlay import Overlay
 from faults import note
 
@@ -73,29 +76,136 @@ class Desktop:
         self.apps = Apps()
         self.warm()
 
-    def connect(self):
+    def connect(self,guide=None):
+        """The page about the AI. The first time ever, the whole setup."""
         from connection import setup
-        setup(self,self.connected)
+        setup(self,self.connected,not self.session.ready and not notes.load()["seen"] if guide is None else guide)
+
+    def guide(self):
+        self.connect(True)
+
+    way_in = None                           # where the Claude and ChatGPT apps come in, while the user lets them
+
+    def doors(self,first=False):
+        """Open or shut the way in, as the user has it."""
+        wanted = notes.load()["door"] if first else any(door.joined(x) for x in ("claude","codex"))
+        if not first:
+            notes.save(door=wanted)
+        if wanted and not self.way_in:
+            self.way_in = door.Door(self)
+            if first:
+                POOL.submit(door.mend)
+        elif not wanted and self.way_in:
+            self.way_in.close()
+            self.way_in = None
+
+    def host(self,who):
+        """The request of an app that was let in. None while Zenglide is busy with the user's own."""
+        turn = self.turn
+        if isinstance(turn,door.Guest) and turn.who==who and turn.thread.is_alive() and not turn.halt.is_set():
+            return turn
+        if isinstance(turn,door.Guest):
+            self.finish("Finished")
+        if self.active:
+            return None
+        if not self.apps.names:
+            self.apps = Apps()
+        window = self.last_window if self.last_window and USER.IsWindow(self.last_window) else None
+        guest = self.turn = door.Guest(self,who,window)
+        self.active = True
+        self.panel.tuck(False)
+        self.overlay.reset_pointer()
+        self.overlay.ink.clear()
+        self.overlay.answers.clear()
+        guest.start()
+        return guest
+
+    def rewire(self):
+        """Another AI or another key from now on."""
+        if self.active:
+            self.finish("Stopped")
+        if self.wire:
+            self.wire.cancel()
+        self.wire = None
+        self.voice.close()
+        self.panel.settle()
+
+    def race(self):
+        service = self.session.service
+        copies = service.copies if isinstance(service.copies,int) else 2
+        return Race(lambda headers:self.session._authorize(headers),copies,2 if copies>1 else 1,
+                    lambda authorize:Wire(authorize,service=service))
+
+    def rekey(self,text):
+        """Take a new shortcut for talking. Returns what is wrong with it, or None."""
+        if not text:
+            return "Hold Ctrl, Alt or Windows, and press a letter, number, Space or F key."
+        if text in summon.BUSY:
+            return summon.pretty(text)+" is used by nearly every app. Pick another."
+        if self.summon and not self.summon.use(text):
+            return "Another app uses "+summon.pretty(text)+". Pick another."
+        notes.save(shortcut=text)
+        return None
+
+    news = ""                               # a newer version that people can get
+
+    def look_for_news(self):
+        """Once a day, and only while the user leaves it on."""
+        if notes.load()["updates"]:
+            def ask():
+                found = updates.newer()
+                self.post(lambda:self.heard_news(found))
+            POOL.submit(ask)
+        self.root.after(updates.DAY*1000,self.look_for_news)
+
+    def heard_news(self,found):
+        if found and found!=self.news and not self.active:
+            self.overlay.answers.show(f"Zenglide {found} is out. Open the menu, then Settings, to get it.")
+        self.news = found or self.news
+
+    def ask(self,question):
+        """The agent wants a yes before it goes on. Runs on the UI thread."""
+        if self.turn is question.agent:
+            self.panel.tuck(False)
+            self.panel.question(question)
+            if notes.load()["aloud"]:
+                aloud.say(question.title)
 
     def connected(self):
-        self.enable_ai()
-        self.panel.welcome()
+        if self.session.ready:
+            self.enable_ai()
+            self.panel.welcome()
+        else:
+            self.overlay.answers.show("Close Claude or ChatGPT completely, open it again and ask there: “Use Zenglide to open my Downloads”.","You're ready",pinned=True)
 
     def sign_out(self):
-        """Forget the key, here and in Windows."""
+        """Forget the key in use, here and in Windows. Keys of other services stay."""
         import vault
+        service = self.session.service
         if self.active:
             self.finish("Stopped")
         self.voice.close()
         self.panel.settle()
         self.session.forget()
-        vault.delete()
+        if service.id=="chatgpt":
+            import plan
+            def leave():
+                if not plan.Plan().leave():
+                    self.post(lambda:self.overlay.answers.show("Signed out here, but I couldn't tell OpenAI. To be sure, disconnect Zenglide in ChatGPT, under Settings."))
+            POOL.submit(leave)
+        else:
+            vault.delete(*([] if service.id=="openrouter" else [vault.label(service.id)]))
+        got = notes.load()
+        if got["ai"] or service.id in got["known"]:
+            notes.save(ai="",known={k:v for k,v in got["known"].items() if k!=service.id})
         self.wire = None
 
     def shutdown(self,event):
         if event.widget is not self.root:
             return
         self.session.forget()
+        if self.way_in:
+            self.way_in.close()
         if self.summon:
             self.summon.close()
         if self.turn:
@@ -165,7 +275,7 @@ class Desktop:
     def warm(self):
         """Open the connection ahead of the request."""
         if self.wire is None or self.wire.stop.is_set():
-            self.wire = Race(lambda headers:self.session._authorize(headers))
+            self.wire = self.race()
         self.wire.warm()
 
     def overheard(self,text):
@@ -185,6 +295,8 @@ class Desktop:
         if self.voice.recorder and off(text):
             self.voice.stop()
             return
+        if isinstance(self.turn,door.Guest) and self.turn.resting and self.session.ready:
+            self.finish("Finished")             # Claude or ChatGPT is between two steps. The user's own words come first.
         if isinstance(self.turn,Agent):
             self.turn.hear(text)
             return
@@ -196,10 +308,13 @@ class Desktop:
         if not spoken:
             self.wasted = 0
         if self.wire is None or self.wire.stop.is_set():
-            self.wire = Race(lambda headers:self.session._authorize(headers))
+            self.wire = self.race()
         window = self.last_window if self.last_window and USER.IsWindow(self.last_window) else None
         aloud.hush()
-        agent = self.turn = Agent(self,MODEL,self.wire,window)
+        quick,careful = self.session.service.quick_model,self.session.service.careful_model
+        agent = self.turn = Agent(self,quick if isinstance(quick,str) else MODEL,self.wire,window)
+        if isinstance(careful,str):
+            agent.better = careful
         if self.past:
             agent.before = "Earlier in this chat:\n"+"\n".join(self.past[-3:])+"\n\n"
         agent.chat = list(self.chat)
@@ -249,7 +364,11 @@ class Desktop:
             self.panel.tuck(True)
             return
         if what.startswith("taken"):
-            self.overlay.answers.show(f"Another app uses {what[6:]}, so that shortcut won't work here.")
+            text = f"Another app uses {what[6:]}, so that shortcut won't work here."
+            self.overlay.answers.show(text if what[6:]==summon.TOGGLE else text+" You can pick another in the menu, under Settings, Shortcut.")
+            return
+        card = getattr(self,"account",None)
+        if what=="talk" and card and card.alive and card.pressed():
             return
         self.panel.tuck(False)
         if what=="talk":
@@ -319,10 +438,13 @@ class Desktop:
 
         Phrases still being written down are dropped, unless keep says they were meant for what comes next."""
         turn,self.turn = self.turn,None
+        self.panel.answered()
         if not msg.startswith("Finished"):
             aloud.hush()
         if isinstance(turn,Agent):
             turn.cancel()
+            if isinstance(turn,door.Guest) and self.way_in and not msg.startswith("Finished"):
+                self.way_in.stop()
             if self.session.ready:
                 self.warm()             # Stopping closed the connection. Have the next one waiting.
             self.history.write(f"You · {turn.words}\nZenglide · {msg}")
@@ -363,10 +485,15 @@ def main():
     if "--smoke" not in sys.argv:
         app.session.restore()
         if event:
-            app.summon = summon.Summon(lambda what:app.post(lambda:app.called(what)),event)
+            app.summon = summon.Summon(lambda what:app.post(lambda:app.called(what)),event,notes.load()["shortcut"])
+            root.after(20000,app.look_for_news)
+        try:
+            app.doors(True)
+        except OSError as exc:
+            note(exc)
         if app.session.ready:
             app.enable_ai()
-        else:
+        elif not (app.way_in and notes.load()["seen"]):
             root.after(300,app.connect)
     else:
         app.overlay.draw("box",x=140,y=120,w=200,h=90)

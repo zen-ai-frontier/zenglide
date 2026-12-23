@@ -40,10 +40,51 @@ def claim(name=EVENT):
     return handle
 
 
+NAMED = {0x20:"space",0x2d:"insert",0x24:"home",0x23:"end",0x21:"pageup",0x22:"pagedown",0x26:"up",0x28:"down",0x25:"left",0x27:"right",0xc0:"`"}
+MODS = ("ctrl",2),("alt",1),("shift",4),("win",8)
+BUSY = {"ctrl+"+x for x in "acvxzyswnotpflr"}|{"alt+space","ctrl+space","win+space","ctrl+shift+n","ctrl+shift+t","ctrl+shift+v"}
+
+
+def spelled(vk,held):
+    """'ctrl+shift+space' for a key and the ones held with it, or None when that cannot be a shortcut."""
+    name = NAMED.get(vk) or (chr(vk).lower() if 48<=vk<=57 or 65<=vk<=90 else f"f{vk-111}" if 0x70<=vk<=0x87 else None)
+    if not name or not held&{"ctrl","alt","win"}:
+        return None
+    return "+".join([m for m,_ in MODS if m in held]+[name])
+
+
+def chord(text):
+    """(modifiers, key) for Windows, or None."""
+    *mods,name = str(text).lower().split("+")
+    vk = next((k for k,v in NAMED.items() if v==name),None) or (ord(name.upper()) if re.fullmatch(r"[a-z0-9]",name) else None) or (
+        111+int(name[1:]) if re.fullmatch(r"f(?:[1-9]|1\d|2[0-4])",name) else None)
+    if not vk or not mods or any(m not in dict(MODS) for m in mods) or set(mods)=={"shift"}:
+        return None
+    return 0x4000|sum(dict(MODS)[m] for m in set(mods)),vk
+
+
+def pretty(text):
+    """The way it is printed on the keys: Ctrl+Shift+Space."""
+    return "+".join({"pageup":"Page Up","pagedown":"Page Down"}.get(x,x.capitalize()) for x in text.split("+"))
+
+
+def held():
+    """Which of Ctrl, Alt, Shift and Windows are down right now."""
+    u = c.windll.user32
+    down = {name for name,vk in (("ctrl",17),("alt",18),("shift",16)) if u.GetAsyncKeyState(vk)&0x8000}
+    return down|({"win"} if (u.GetAsyncKeyState(0x5b)|u.GetAsyncKeyState(0x5c))&0x8000 else set())
+
+
 class Summon:
     """Watches the shortcuts, and a second launch, on its own threads."""
-    def __init__(self,call,event=None):
+    def __init__(self,call,event=None,talk=None):
         self.call,self.event = call,event
+        self.map = dict(KEYS)
+        found = chord(talk) if talk else None
+        if found and 1 in self.map:
+            self.map[1] = (*found,"talk")
+        self.talk = talk if found else "ctrl+shift+space"
+        self.want,self.done_with,self.worked = None,threading.Event(),False
         self.id = 0
         self.done = False
         self.keys = threading.Thread(target=self.listen,daemon=True)
@@ -54,15 +95,49 @@ class Summon:
     def listen(self):
         u = c.WinDLL("user32")
         self.id = k.GetCurrentThreadId()
-        mine = [n for n,(mods,key,_) in KEYS.items() if u.RegisterHotKey(None,n,mods,key)]
-        for n in KEYS.keys()-set(mine):
-            self.call("taken "+{1:"Ctrl+Shift+Space",2:TOGGLE}[n])
+        mine = {n for n,(mods,key,_) in self.map.items() if u.RegisterHotKey(None,n,mods,key)}
+        for n in self.map.keys()-mine:
+            self.call("taken "+{1:pretty(self.talk),2:TOGGLE}[n])
         msg = w.MSG()
         while not self.done and u.GetMessageW(c.byref(msg),None,0,0)>0:
-            if msg.message==0x312 and msg.wParam in KEYS:
-                self.call(KEYS[msg.wParam][2])
+            if msg.message==0x312 and msg.wParam in self.map:
+                self.call(self.map[msg.wParam][2])
+            elif msg.message==0x8001:           # rest: let the keys through, so they can be typed as a new shortcut
+                if 1 in mine:
+                    u.UnregisterHotKey(None,1)
+                    mine.discard(1)
+                self.done_with.set()
+            elif msg.message==0x8002:
+                if 1 in mine:
+                    u.UnregisterHotKey(None,1)
+                mods,key = self.want
+                self.worked = bool(u.RegisterHotKey(None,1,mods,key))
+                if self.worked:
+                    self.map[1] = mods,key,"talk"
+                    mine.add(1)
+                elif 1 in self.map and u.RegisterHotKey(None,1,*self.map[1][:2]):
+                    mine.add(1)
+                else:
+                    mine.discard(1)
+                self.done_with.set()
         for n in mine:
             u.UnregisterHotKey(None,n)
+
+    def tell(self,what):
+        self.done_with.clear()
+        return bool(self.id and c.windll.user32.PostThreadMessageW(self.id,what,0,0) and self.done_with.wait(1.5))
+
+    def rest(self):
+        """Stop taking the talk shortcut for a moment."""
+        self.tell(0x8001)
+
+    def use(self,text):
+        """Take a new talk shortcut. False when another app has it, and then the old one stays."""
+        self.want = chord(text)
+        if not self.want or not self.tell(0x8002) or not self.worked:
+            return False
+        self.talk = text
+        return True
 
     def watch(self):
         while not self.done:

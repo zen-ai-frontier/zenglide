@@ -4,11 +4,19 @@ Drawn entirely in code. No logo, icon or artwork of any other product is used.
 turn goes from 0 to 1 and joins up again.
 """
 import math
-from PIL import Image,ImageChops,ImageDraw,ImageFilter
+from PIL import Image,ImageChops,ImageDraw,ImageFilter,ImageFont
 
 STEPS = 72                      # pictures kept ready for one full turn
 COLORS = (134,250,204),(158,146,255),(255,158,216)      # mint, lilac, rose
 K = 3                           # drawn this much larger, then reduced
+
+
+def icons(size):
+    """Windows 11 calls its icon font one thing and Windows 10 another. The signs used are in both."""
+    try:
+        return ImageFont.truetype("SegoeIcons.ttf",size)
+    except OSError:
+        return ImageFont.truetype("segmdl2.ttf",size)
 
 
 def blend(t,colors=COLORS):
@@ -183,3 +191,85 @@ def icon(n):
     out.alpha_composite(ring.frame(.1))
     out.alpha_composite(artwork(k),(round(n/2-17*k),round(n/2-17*k)))
     return out
+
+
+class Sky:
+    """The band of northern lights over the setup pages. They brighten with every step, and a glider crosses them to show how far along it is."""
+    def __init__(self,w,h,glider=None,stops=0):
+        self.w,self.h = w,h
+        self.cols,self.rows = 96,40
+        self.stops = stops
+        self.night = Image.new("RGB",(1,h))
+        for y in range(h):
+            t = y/max(1,h-1)
+            self.night.putpixel((0,y),tuple(round(a+(b-a)*t) for a,b in ((12,18),(14,21),(26,27))))
+        self.night = self.night.resize((w,h)).convert("RGBA")
+        d = ImageDraw.Draw(self.night)
+        for i in range(46):                     # a few faint stars, always in the same places
+            x,y = (i*7919%997)/997*w,(i*6101%983)/983*h*.8
+            r = max(.5,h/300)*(1+(i%3==0)*.6)
+            d.ellipse((x-r,y-r,x+r,y+r),fill=tuple(26+70*(i%5+1)//5+k for k in (0,4,16)))
+        fade = Image.new("L",(1,h))
+        for y in range(h):
+            fade.putpixel((0,y),round(255*max(0,min(1,(h-y)/(h*.34)))**1.2))
+        self.floor = Image.new("RGBA",(w,h),(18,21,27,255))
+        self.floor.putalpha(ImageChops.invert(fade.resize((w,h))))
+        tint = Image.new("RGB",(96,1))
+        for x in range(96):
+            tint.putpixel((x,0),blend(x/95))
+        self.tint = tint.resize((w,h),Image.Resampling.BICUBIC)
+        self.glider = glider
+
+    def at(self,t):
+        """Where the glider is after that part of the way: a long, shallow glide."""
+        t = min(1,max(0,t))
+        return self.w*(.12+.76*t),self.h*(.30+.30*(t**1.7)+.035*math.sin(t*9.5))
+
+    def frame(self,turn,level=.5,way=None):
+        out = self.night.copy()
+        w = math.tau*turn
+        for back in (1,0):
+            data = bytearray(self.cols*self.rows)
+            for x in range(self.cols):
+                foot = (24 if back else 31)+3.4*math.sin(x*.075+w+back*2.2)+1.8*math.sin(x*.19-2*w+back)
+                fold = .5+.5*math.sin(x*.31+3*w+back*1.7+1.4*math.sin(x*.09-w))
+                tall = (15+13*fold)*(.75 if back else 1)
+                bright = (90 if back else 165)*(.45+.55*fold)*(.35+.65*level)
+                for y in range(max(0,int(foot-tall)),min(self.rows,int(foot)+3)):
+                    k = (y-foot+tall)/tall if y<=foot else max(0,1-(y-foot)/2.5)
+                    if k>0:
+                        data[y*self.cols+x] = round(bright*min(1,k)**1.8)
+            veil = Image.frombytes("L",(self.cols,self.rows),bytes(data)).resize((self.w,self.h),Image.Resampling.BICUBIC)
+            sheet = self.tint.convert("RGBA")
+            sheet.putalpha(veil)
+            out.alpha_composite(sheet)
+        out.alpha_composite(self.floor)
+        if way is not None:
+            self.path(out,way)
+        return out
+
+    def path(self,out,way):
+        """The way flown so far is a line of light. What is left is dots."""
+        k = 2
+        layer = Image.new("RGBA",(self.w*k,self.h*k))
+        d = ImageDraw.Draw(layer)
+        unit = self.h/150*k
+        spots = [tuple(v*k for v in self.at(i/120)) for i in range(121)]
+        for i,(x,y) in enumerate(spots):
+            t = i/120
+            if t>way:
+                if i%3==0:
+                    r = .9*unit
+                    d.ellipse((x-r,y-r,x+r,y+r),fill=(214,222,245,70))
+            elif i:
+                d.line((*spots[i-1],x,y),fill=(*lit(blend(t),.5),round(60+170*(t/max(way,.01))**1.5)),width=round(2*unit))
+        for i in range(self.stops):
+            t = i/max(1,self.stops-1)
+            x,y = (v*k for v in self.at(t))
+            r = (3.4 if t<=way+.01 else 2.6)*unit
+            d.ellipse((x-r,y-r,x+r,y+r),fill=(*lit(blend(t),.6),255) if t<=way+.01 else (120,130,156,255))
+        out.alpha_composite(layer.resize((self.w,self.h),Image.Resampling.LANCZOS))
+        if self.glider:
+            x,y = self.at(way)
+            g = self.glider
+            out.alpha_composite(g,(max(0,round(x-g.width*.5)),max(0,round(y-g.height*.5))))

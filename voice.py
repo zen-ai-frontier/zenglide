@@ -10,12 +10,15 @@ import threading
 import time
 from spoken import is_stop
 from ears import TICK,Phrases,foreign,meant
+import notes
 from microphone import Stream
 from faults import note
 from wire import Stopped,Wire
 
 MODEL = "openai/gpt-4o-mini-transcribe"
 HINT = "Open Notepad, scroll down, stop."     # shows the service which alphabet to use
+NO_EARS = "This AI can't turn speech into words. Add a key for that in the menu, under Settings, Voice, or type instead."
+LATIN = "en","es","fr","de","it","pt","nl","pl"        # written with these letters, so any other alphabet is a mistake
 DONE = 1.4                     # this long without a voice means the request is complete. The mic stays on
 SLOW,LOST = 2.5,12.            # ask again when an answer is slow, and give up on it
 GONE = 20.                     # when to mention that the microphone went away. It is looked for until it is back
@@ -45,6 +48,7 @@ class Voice:
         self.talking = False        # somebody is speaking, or did a moment ago
         self.failed = 0
         self.wires,self.used = [],{}
+        self.model,self.language = MODEL,"en"
         self.pool = ThreadPoolExecutor(max_workers=8,thread_name_prefix="speech")
 
     def level(self):
@@ -55,6 +59,12 @@ class Voice:
         app = self.app
         if self.recorder:
             return
+        ears = app.session.ears()
+        if not ears:
+            app.overlay.answers.show(NO_EARS)
+            return
+        service,authorize = ears if isinstance(ears,tuple) else (None,lambda headers:app.session._authorize(headers))
+        self.model,self.language = service.hears if service else MODEL,notes.load()["language"]
         self.serial += 1
         self.text = ""
         self.pieces = {}
@@ -72,7 +82,7 @@ class Voice:
         app.panel.listening = True
         # Finish the slow handshakes before they are needed.
         while len(self.wires)<6:
-            self.wires.append(Wire(lambda headers:app.session._authorize(headers)))
+            self.wires.append(Wire(authorize,service=service))
         self.ready()
         app.warm()
         threading.Thread(target=self.listen,args=(self.serial,self.recorder,self.ending),daemon=True).start()
@@ -176,9 +186,10 @@ class Voice:
         def work(wire):
             text = error = None
             try:
-                text = meant(wire.transcribe(whole,MODEL,prompt=before),len(pcm)/32000,voiced,before)
-                if foreign(text) and not answer.done():
-                    text = meant(wire.transcribe(whole,MODEL,prompt=HINT),len(pcm)/32000,voiced,HINT) or text
+                text = meant(wire.transcribe(whole,self.model,self.language,before),len(pcm)/32000,voiced,before)
+                if self.language in LATIN and foreign(text) and not answer.done():
+                    hint = HINT if self.language=="en" else ""
+                    text = meant(wire.transcribe(whole,self.model,self.language,hint),len(pcm)/32000,voiced,hint) or text
             except Exception as exc:
                 error = exc
             with lock:

@@ -2,6 +2,7 @@
 import ctypes as c
 import tkinter as tk
 from PIL import Image,ImageDraw,ImageFont,ImageTk
+from mark import blend,icons
 
 BACK,FIELD,LINE = "#12151b","#1b1f28","#262b36"
 INK,SOFT,FAINT,WARN = "#eef2fb","#a3adc2","#7c879e","#f0a5a8"
@@ -117,7 +118,46 @@ class Card:
         looks = []
         for fill in fills:
             im = self.slab(w,h,h/2 if main else 12,fill)
-            ImageDraw.Draw(im).text((im.width/2,im.height/2),label,font=self.font(13.5,True),fill="#12151b" if main else INK,anchor="mm")
+            ImageDraw.Draw(im).text((im.width/2,im.height/2),label,font=self.font(14 if h>40 else 13.5,True),fill="#12151b" if main else INK,anchor="mm")
+            looks.append(ImageTk.PhotoImage(im,master=self.win))
+        self.spot(name,looks,x,y,w,h,act)
+
+    def chip(self,icon,tint,hot=False):
+        """A sign on its own small tile, in the colours of the circle."""
+        n,color = self.px(32)*4,blend(tint)
+        im = Image.new("RGBA",(n,n))
+        ImageDraw.Draw(im).rounded_rectangle((0,0,n-1,n-1),n*.31,fill=(*color,255 if hot else 43))
+        glyph = Image.new("RGBA",(n,n))
+        ImageDraw.Draw(glyph).text((n/2,n/2),icon,font=icons(self.px(16)*4),fill="#12151b" if hot else color,anchor="mm")
+        im.alpha_composite(glyph)
+        return im.resize((n//4,n//4),Image.Resampling.LANCZOS)
+
+    def sign(self,icon,x,y,tint):
+        self.picture(self.chip(icon,tint),x,y)
+
+    def option(self,name,title,text,y,act,on=None,box=False,x=70,w=380,h=54,icon=None,tint=0.):
+        """A whole row to press: what it is, one line about it, and a mark when it can be on."""
+        looks = []
+        for fill in (FIELD,"#242a36"):
+            im = self.slab(w,h,14,fill,"#86facc" if on and not box else LINE)
+            d = ImageDraw.Draw(im)
+            p = self.px
+            left = p(18)
+            if on is not None:
+                k,n = 4,p(20)
+                dot = Image.new("RGBA",(n*k,n*k))
+                e = ImageDraw.Draw(dot)
+                shape = (lambda box_,**kw:e.rounded_rectangle(box_,n*k*.28,**kw)) if box else e.ellipse
+                shape((k,k,n*k-k,n*k-k),fill="#86facc" if on else None,outline=None if on else "#6b7690",width=round(1.6*k*self.scale))
+                if on:
+                    e.line((n*k*.27,n*k*.52,n*k*.44,n*k*.68,n*k*.74,n*k*.34),fill="#12151b",width=round(n*k*.11),joint="curve")
+                im.alpha_composite(dot.resize((n,n),Image.Resampling.LANCZOS),(p(16),(im.height-n)//2))
+                left = p(50)
+            if icon:
+                im.alpha_composite(self.chip(icon,tint,fill!=FIELD),(p(12),(im.height-p(32))//2))
+                left = p(56)
+            d.text((left,im.height*.34),title,font=self.font(14.5,True),fill=INK,anchor="lm")
+            d.text((left,im.height*.70),text,font=self.font(12.5),fill=SOFT,anchor="lm")
             looks.append(ImageTk.PhotoImage(im,master=self.win))
         self.spot(name,looks,x,y,w,h,act)
 

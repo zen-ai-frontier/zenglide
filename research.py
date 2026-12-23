@@ -10,29 +10,39 @@ import time
 import urllib.parse
 import safe
 import spend
-from wire import PATH
 from wire import Stopped,Wire
 
-SEARCHER = "perplexity/sonar"       # searches and answers in about two seconds
 BRIEF = ("Research notes for a writer. Give the most important, specific and current facts that answer the question, "
          "with figures and dates. Say when evidence is weak or disputed. Plain dense lines, no introduction, under 170 words.")
 LIMIT = 1_500_000
+# What a site shows instead of its page when it thinks a program is asking.
+HUMAN = re.compile(r"verif\w* (?:that )?you(?:'| a)re (?:a )?human|are you (?:a )?(?:human|robot)|not a robot|captcha|unusual traffic|press (?:&|and) hold|"
+                   r"checking (?:if|your browser)|security (?:check|verification)|human verification|bestätig\w*.{0,40}mensch|vérifi\w*.{0,40}humain|"
+                   r"verific\w*.{0,40}(?:human|uman)|robot(?:er|ot)? bist|人間|人机|验证您是|로봇이 아닙니다|не робот",re.I)
+SHUT = re.compile(r"access (?:is |has been )?denied|enable (?:javascript|cookies)|javascript (?:is )?(?:required|disabled)|pardon our interruption|just a moment|"
+                  r"request blocked|you have been blocked|please turn (?:javascript )?on",re.I)
 
 
-def ask(authorize,question,wires,deep=False):
-    """One question to the live web. Returns notes with their sources."""
-    wire = Wire(authorize)
+class Refused(RuntimeError):
+    """The site would not give its page to a background reader. The user's own browser can still open it."""
+
+
+def ask(looker,question,wires,deep=False):
+    """One question to the live web. looker is the (service, key holder) that can search. Returns notes with their sources."""
+    if not looker:
+        raise RuntimeError("this AI cannot look things up in the background")
+    service,authorize = looker
+    wire = Wire(authorize,service=service)
     wires.append(wire)
-    body = {"model":SEARCHER,"max_tokens":900 if deep else 600,"provider":{"data_collection":"deny"},
-            "web_search_options":{"search_context_size":"high" if deep else "low"},
-            "messages":[{"role":"system","content":BRIEF},{"role":"user","content":question[:600]}]}
+    path,body = service.search(question[:600],BRIEF,deep)
     try:
-        reply = wire.guarded(lambda:json.loads(wire.request(PATH,body).read(LIMIT)))
-        spend.add(SEARCHER,reply.get("usage"))
-        message = reply["choices"][0]["message"]
-        text = str(message.get("content") or "").strip()
-        links = [a.get("url_citation",{}) for a in message.get("annotations") or [] if isinstance(a,dict)]
-        links = [f"[{i}] {str(x.get('title') or '')[:80]} {x.get('url')}" for i,x in enumerate(links,1) if x.get("url")]
+        reply = wire.guarded(lambda:service.read(wire.request(path,body).read(LIMIT)))
+        spend.add(getattr(service,"searcher",body.get("model")),reply.get("usage"))
+        text,links = service.found(reply)
+        text = text.strip()
+        if not text:
+            raise KeyError
+        links = [f"[{i}] {str(title or '')[:80]} {url}" for i,(title,url) in enumerate(links,1) if url]
         return text+("\nSources: "+" | ".join(links[:8]) if links else "")
     except (KeyError,IndexError,TypeError,AttributeError):
         raise RuntimeError("the search gave no answer") from None
@@ -82,7 +92,10 @@ class Page(HTMLParser):
 
 def public(host,port):
     """The address to connect to. Pages may never point Zenglide at this PC or the home network."""
-    found = {i[4][0] for i in socket.getaddrinfo(host,port,type=socket.SOCK_STREAM)}
+    try:
+        found = {i[4][0] for i in socket.getaddrinfo(host,port,type=socket.SOCK_STREAM)}
+    except OSError:
+        raise RuntimeError("that site could not be found") from None
     if not found or not all(safe.outside(a) for a in found):
         raise ValueError("only public web pages can be read")
     return sorted(found,key=lambda a:":" in a)[0]
@@ -108,9 +121,13 @@ def fetch(url,links=False,most=7000):
             if reply.status in (301,302,303,307,308) and reply.getheader("Location"):
                 url = urllib.parse.urljoin(parts.geturl(),reply.getheader("Location"))
                 continue
+            if reply.status in (404,410):
+                raise RuntimeError("that page does not exist")
             if reply.status!=200:
-                raise RuntimeError(f"the site answered {reply.status}")
+                raise Refused(f"the site answered {reply.status}")
             kind = reply.getheader("Content-Type") or ""
+            if "pdf" in kind:
+                raise Refused("that is a PDF")
             if not re.search(r"text/|json|xml",kind):
                 raise ValueError("that is a file, not a page")
             raw = b""
@@ -120,7 +137,7 @@ def fetch(url,links=False,most=7000):
                     break
                 raw += piece
         except (OSError,http.client.HTTPException):
-            raise RuntimeError("the site did not answer") from None
+            raise Refused("the site did not answer") from None
         finally:
             conn.close()
         coding = re.search(r"charset=[\"']?([\w-]+)",kind) or re.search(rb"charset=[\"']?([\w-]+)",raw[:3000])
@@ -133,37 +150,41 @@ def fetch(url,links=False,most=7000):
             return text[:most]
         page = Page()
         page.feed(text)
-        out = f"{' '.join(page.title.split())[:120]}\n{page.text[:most]}"
+        said = page.text
+        if len(said)<200 or len(said)<2500 and (HUMAN.search(page.title+said) or SHUT.search(page.title+said)):
+            raise Refused("the page came without its text")
+        out = f"{' '.join(page.title.split())[:120]}\n{said[:most]}"
         if links:
             seen = dict.fromkeys(urllib.parse.urljoin(parts.geturl(),x).split("#")[0] for x in page.links if x)
             out += "\nLinks: "+" ".join([x for x in seen if x.startswith("http")][:60])
         return out
-    raise RuntimeError("the site kept redirecting")
+    raise Refused("the site kept redirecting")
 
 
 class Desk:
     """Look-ups running in the background while the agent gets on with other steps."""
-    def __init__(self,authorize):
-        self.authorize = authorize
+    def __init__(self,looker):
+        self.looker = looker
         self.pool = None
         self.wires = []
         self.jobs = {}
+        self.refused = []               # pages only a real browser may see
         self.stop = threading.Event()
 
-    def add(self,label,work):
+    def add(self,label,work,page=False):
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=8,thread_name_prefix="desk")
         def run():
             if self.stop.is_set():
                 raise Stopped()
             return work()
-        self.jobs[self.pool.submit(run)] = label
+        self.jobs[self.pool.submit(run)] = label,page
 
     def ask(self,question,deep=False):
-        self.add(question,lambda:ask(self.authorize,question,self.wires,deep))
+        self.add(question,lambda:ask(self.looker,question,self.wires,deep))
 
     def read(self,url,links=False):
-        self.add(url,lambda:fetch(url,links))
+        self.add(url,lambda:fetch(url,links),True)
 
     def collect(self,pause,limit=25):
         """Wait for everything. pause() raises when the user stops. Slow ones are left behind after a while."""
@@ -171,13 +192,19 @@ class Desk:
         while self.jobs and not all(j.done() for j in self.jobs) and time.monotonic()<until:
             pause(.03)
         notes = []
-        for job,label in self.jobs.items():
+        for job,(label,page) in self.jobs.items():
             if not job.done():
                 job.cancel()
+                if page:
+                    self.refused.append(label)
+                    continue
                 notes.append(f"### {label}\n(no answer in time)")
                 continue
             exc = job.exception()
-            notes.append(f"### {label}\n"+(f"(failed: {exc})" if exc else job.result()))
+            if isinstance(exc,Refused):
+                self.refused.append(label)
+                continue
+            notes.append(f"### {label}\n"+(f"(failed: {exc}. Use search and the browser instead)" if exc and not page else f"(failed: {exc})" if exc else job.result()))
         self.jobs = {}
         return notes
 

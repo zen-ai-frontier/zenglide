@@ -1,4 +1,4 @@
-"""Optional saved key in Windows Credential Manager, for this Windows user only."""
+"""Saved keys, one for each AI service, in Windows Credential Manager, for this Windows user only."""
 import ctypes as c
 from ctypes import wintypes as w
 
@@ -13,11 +13,16 @@ class Credential(c.Structure):
                 ("attributes",w.DWORD),("attribute",c.c_void_p),("alias",w.LPWSTR),("user",w.LPWSTR)]
 
 
+def label(service):
+    """Where the key of a service is kept."""
+    return NAME if service=="openrouter" else "Zenglide/"+service
+
+
 def save(secret,name=NAME):
     data = secret.encode("utf-8")
     buf = c.create_string_buffer(data,len(data))
     # Generic credential, kept on this computer and never roamed.
-    item = Credential(type=1,target=name,size=len(data),blob=c.addressof(buf),persist=2,user="openrouter")
+    item = Credential(type=1,target=name,size=len(data),blob=c.addressof(buf),persist=2,user="zenglide")
     if not api.CredWriteW(c.byref(item),0):
         raise RuntimeError("Windows could not save the key")
 

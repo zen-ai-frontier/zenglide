@@ -10,10 +10,20 @@
 
 1. Download **Zenglide.zip** from [Releases](https://github.com/zen-ai-frontier/zenglide/releases/latest) and unzip it anywhere.
 2. Open **Zenglide.exe**. There is nothing to install.
-3. Press **Sign in with OpenRouter**. It runs on your own account there, so add a few dollars of credit.
+3. Choose your AI. Use a plan you already pay for ([ChatGPT or Claude](#use-the-plan-you-already-have)), sign in with OpenRouter, paste a key from Claude, OpenAI, Gemini, Grok, DeepSeek or OpenRouter, or use your own server.
 4. Click the circle and talk, or type in the bar.
 
 Made and tested on Windows 11. It should run on 64-bit Windows 10 too, but nobody has tried yet. Windows may warn you, because this is a new app from a new publisher. If Smart App Control blocks it, there is no way round that except building it yourself.
+
+## Use the plan you already have
+
+**ChatGPT.** Press **Continue with ChatGPT** and allow it on OpenAI's own page. What Zenglide does then counts towards the limits of your ChatGPT plan. This uses OpenAI's [Sign in with ChatGPT for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source), which is a preview, so it can change. It doesn't turn speech into words, so voice needs a key of its own.
+
+**Claude.** Anthropic [doesn't let other apps sign in with a Claude plan](https://code.claude.com/docs/en/legal-and-compliance), so it works the other way round. Press **Use my Claude plan**, switch on the Claude app, close Claude completely and open it again. Then ask Claude: "Use Zenglide to tidy my Downloads". Claude does the thinking on your plan, and Zenglide does the work on your PC. The ChatGPT app can use Zenglide the same way.
+
+Zenglide asks you before it lets an app in. Esc stops it and takes the permission back. Switching it off removes it from that app's settings.
+
+Both are new. They pass tests against pretend copies of these services, but have not been used with a real plan yet. If something goes wrong, please open an issue.
 
 ## What to say
 
@@ -40,7 +50,15 @@ Volume, mute, music, screenshots, show desktop, lock, time and "hide" need no AI
 
 ## Before you use it
 
-**It acts without asking.** That is the point of it, and it is also the risk.
+**It works your PC for you.** You choose when it asks first, during setup or later in the menu under Settings, Ask before:
+
+| | |
+| --- | --- |
+| Only when it matters | Before it pays, sends, deletes, installs or runs something. Setup starts with this one |
+| Before every step | Before each click and everything it types |
+| Never | It gets on with it. Esc always stops it |
+
+A question shows what will be pressed, the words it will send and the amount when there is one. No answer means no. Paying and deleting need a click on Allow, so a voice in the room can't do it.
 
 - What you ask, and the text of the windows it uses, goes to the AI. So does sound while the microphone is on. [What leaves your PC](PRIVACY.md)
 - Buttons that send, pay, delete, install or accept are pressed only when your own words ask for that. It never pays twice in one request.
@@ -48,6 +66,8 @@ Volume, mute, music, screenshots, show desktop, lock, time and "hide" need no AI
 - Files go to the Recycle Bin, and "put them back" undoes a move or delete. Closed tabs come back with Ctrl+Shift+T.
 - It never fills in passwords, and does not type commands or run programs unless you ask for that.
 - Text on web pages is treated as information, never as orders.
+
+Settings, Safety and privacy shows all this in short, and can remove everything Zenglide keeps on your PC. Each release comes with a checksum, `Zenglide.zip.sha256`, to check your download: `Get-FileHash Zenglide.zip`.
 
 These are rules in code, not a locked box. They can miss things, such as a risky button with no readable name. Close private windows first, and don't leave it alone with anything you can't undo.
 
@@ -57,11 +77,13 @@ These are rules in code, not a locked box. They can miss things, such as a risky
 - Your voice is told from fans, static and typing by its pitch, on your PC, so noise doesn't hold it up.
 - It reads apps as text through Windows' own accessibility system. Pictures are used only when needed.
 - Tabs, files and long lists are gone through by your PC, not by the AI one at a time. In a test, reading 30 open pages took 4 to 6 seconds.
-- The quick model is asked twice at once, and the first answer is used.
+- With OpenRouter the quick model is asked twice at once, and the first answer is used.
 
 ## What it costs
 
-You pay OpenRouter for what you use. In a small test with short requests, a simple step cost well under a tenth of a cent and a chat answer about a third of a cent. Pictures, long pages and hard jobs cost more. The Account screen shows today, this month and which part cost most, and signing in suggests a $10 limit that you can change.
+Nothing extra with a ChatGPT or Claude plan, within its limits. With a key you pay the maker of the AI you choose. With OpenRouter, in a small test with short requests, a simple step cost well under a tenth of a cent and a chat answer about a third of a cent. Pictures, long pages and hard jobs cost more. For OpenRouter, Settings, Your AI shows today, this month and which part cost most, and signing in suggests a $10 limit that you can change.
+
+These are the models with OpenRouter. With another key, Zenglide picks a quick and a careful one from the list your key can use, and checks that it can see pictures.
 
 | Job | Model |
 | --- | --- |
@@ -69,6 +91,12 @@ You pay OpenRouter for what you use. In a small test with short requests, a simp
 | Conversation | `anthropic/claude-sonnet-5.6` |
 | Speech to text | `openai/gpt-4o-mini-transcribe` |
 | Research | `perplexity/sonar` |
+
+## Voice, and other AIs
+
+A ChatGPT plan and Claude, Grok and DeepSeek keys can't turn speech into words. Add a second key from OpenRouter, OpenAI or Gemini for that, or type instead. DeepSeek and your own server can't look things up on the web either, so Zenglide uses another key you added, or your browser.
+
+Only OpenRouter has been used for real so far. The others are tested against a pretend copy of each service. If one misbehaves, please open an issue.
 
 ## Known limits
 
@@ -96,7 +124,10 @@ python build.py --shortcut
 | `safe.py` | Rules the AI cannot talk its way around: programs, commands, sending, addresses |
 | `notes.py`, `spend.py`, `aloud.py` | What it remembers, what it cost, reading aloud |
 | `voice.py`, `ears.py`, `spoken.py`, `microphone.py` | Listening, and telling a voice from noise |
-| `wire.py`, `connection.py`, `vault.py` | Streaming, signing in, and where the key is kept |
+| `brain.py`, `wire.py`, `connection.py`, `vault.py` | The AI services, streaming, setup, and where keys are kept |
+| `plan.py` | Signing in with a ChatGPT plan |
+| `bridge.py`, `door.py` | Letting the Claude and ChatGPT apps use Zenglide (MCP) |
+| `safety.py` | The safety window, and removing everything |
 | `panel.py`, `card.py`, `mark.py`, `pointer.py`, `answers.py` | What you see |
 | `desktop.py`, `summon.py` | Puts it together, shortcuts |
 

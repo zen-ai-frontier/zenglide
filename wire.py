@@ -1,28 +1,27 @@
-"""A warm OpenRouter connection. Streams chat replies line by line, so work starts early."""
+"""A warm connection to the AI. Streams chat replies line by line, so work starts early."""
 import base64
 import http.client
 import io
 import json
 import queue
+import secrets
 import socket
 import threading
 import time
 import wave
+import brain
 import spend
 
-HOST = "openrouter.ai"
-PATH = "/api/v1/chat/completions"
-SPEECH = "/api/v1/audio/transcriptions"
-HELP = {401:"Your key stopped working. Open the menu, then Account, to sign in again.",
-        402:"You're out of credit. Open the menu, then Account, to add some.",
-        403:"Your key hit its limit. You can change that at openrouter.ai.",
-        404:"The AI isn't available with your OpenRouter privacy settings.",
+HELP = {401:"Your key stopped working. Open the menu, then Settings, Your AI, to connect again.",
+        402:"You're out of credit. Open the menu, then Settings, Your AI, to add some.",
+        403:"Your key hit its limit. You can change that where you made it.",
+        404:"That AI isn't available to your key. If you use OpenRouter, check its privacy settings.",
         408:"The AI took too long. Try again.",429:"Too many requests just now. Wait a few seconds."}
 
 
-def trouble(status):
+def trouble(status,help={}):
     """What went wrong in plain words, with the number for anyone who needs to look it up."""
-    return HELP.get(status,"The AI service had a problem. Try again in a moment.")+f" ({status})"
+    return help[status] if status in help else HELP.get(status,"The AI service had a problem. Try again in a moment.")+f" ({status})"
 
 
 class Stopped(Exception):
@@ -35,8 +34,9 @@ class Trouble(RuntimeError):
 
 class Wire:
     """One request at a time. Keeps its TLS session open between requests."""
-    def __init__(self,authorize,factory=http.client.HTTPSConnection):
+    def __init__(self,authorize,factory=None,service=None):
         self.authorize,self.factory = authorize,factory
+        self.service = service or brain.OpenRouter()
         self.conn = None
         self.last = 0.
         self.busy = threading.Lock()
@@ -54,7 +54,7 @@ class Wire:
                     self.drop()
 
     def open(self):
-        self.conn = self.factory(HOST,timeout=30)
+        self.conn = self.service.connection(30,self.factory)
         self.conn.connect()
         self.last = time.monotonic()
         self.conn.sock.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)
@@ -75,10 +75,10 @@ class Wire:
             except OSError:
                 pass
 
-    def request(self,path,body):
-        headers = {"Content-Type":"application/json"}
+    def request(self,path,body,kind="application/json"):
+        headers = {"Content-Type":kind}
         self.authorize(headers)
-        data = json.dumps(body,allow_nan=False).encode("utf-8")
+        data = body if isinstance(body,bytes) else json.dumps(body,allow_nan=False).encode("utf-8")
         for fresh in (False,True):
             if self.stop.is_set():
                 raise Stopped()
@@ -97,9 +97,8 @@ class Wire:
                     continue
                 raise
             if reply.status!=200:
-                reply.read()
-                kind = Trouble if reply.status in (408,429) or reply.status>=500 else RuntimeError
-                raise kind(trouble(reply.status))
+                status = self.service.problem(reply.status,reply.read() or b"")
+                raise (Trouble if status in (408,429) or status>=500 else RuntimeError)(trouble(status,self.service.help))
             self.last = time.monotonic()
             return reply
 
@@ -123,7 +122,7 @@ class Wire:
     def lines(self,body,heard,part=None):
         """Call heard(line) for each finished line of the reply, and part(text) as one grows. Returns the whole reply."""
         def work():
-            reply = self.request(PATH,dict(body,stream=True))
+            reply = self.request(self.service.chat,self.service.body(dict(body,stream=True)))
             whole,rest = [],""
             while True:
                 raw = reply.readline()
@@ -138,12 +137,13 @@ class Wire:
                     reply.read()
                     break
                 piece = json.loads(raw)
-                if piece.get("usage"):
-                    spend.add(body.get("model"),piece["usage"])
-                if piece.get("error"):
+                text,usage,wrong = self.service.piece(piece)
+                if usage:
+                    spend.add(body.get("model"),usage)
+                if isinstance(wrong,str):
+                    raise RuntimeError(wrong)
+                if wrong:
                     raise Trouble("The AI service had a problem. Try again.")
-                choices = piece.get("choices")
-                text = choices[0].get("delta",{}).get("content") if choices else None
                 if text:
                     whole.append(text)
                     rest += text
@@ -163,16 +163,32 @@ class Wire:
         with wave.open(out,"wb") as audio:
             audio.setparams((1,2,16000,0,"NONE","NONE"))
             audio.writeframes(pcm)
-        body = {"model":model,"language":language,"input_audio":{
-            "format":"wav","data":base64.b64encode(out.getvalue()).decode("ascii")}}
-        if prompt:
-            body["prompt"] = prompt
+        where = self.service.speech
+        sound = {"format":"wav","data":base64.b64encode(out.getvalue()).decode("ascii")}
+        kind = "application/json"
+        if where=="chat":
+            body = {"model":model,"max_tokens":2000,"reasoning_effort":"low","messages":[{"role":"user","content":[
+                {"type":"text","text":brain.WRITE+(f" The language is probably {language}." if language else "")+(f" Said just before: {prompt}" if prompt else "")},
+                {"type":"input_audio","input_audio":sound}]}]}
+            where = self.service.chat
+        elif isinstance(self.service,brain.OpenRouter):
+            body = {"model":model,"input_audio":sound,**({"language":language} if language else {}),**({"prompt":prompt} if prompt else {})}
+        else:
+            body,kind = form({"model":model,"response_format":"json","language":language,"prompt":prompt},out.getvalue())
         def work():
-            got = json.loads(self.request(SPEECH,body).read(1_000_000))
+            got = json.loads(self.request(where,body,kind).read(1_000_000))
             spend.add(model,got.get("usage"))
-            text = got.get("text")
+            text = self.service.whole(got).strip() if "choices" in got else got.get("text")
             return text if isinstance(text,str) else ""
         return self.guarded(work)
+
+
+def form(fields,sound):
+    """A web form with one sound file in it, which is how most services take speech."""
+    edge = "zenglide"+secrets.token_hex(12)
+    parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8") for k,v in fields.items() if v]
+    parts.append(f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+sound+b"\r\n")
+    return b"".join(parts)+f"--{edge}--\r\n".encode(),"multipart/form-data; boundary="+edge
 
 
 class Race:

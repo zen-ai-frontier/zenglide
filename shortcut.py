@@ -11,6 +11,19 @@ def place():
     return Path(os.environ["APPDATA"])/"Microsoft"/"Windows"/"Start Menu"/"Programs"/"Zenglide.lnk"
 
 
+def startup():
+    return place().parent/"Startup"/"Zenglide.lnk"
+
+
+def at_login(on):
+    """Open with Windows, or stop doing that. The same kind of link that the Startup folder always holds."""
+    if on:
+        startup().parent.mkdir(parents=True,exist_ok=True)
+        add(*here(),startup())
+    else:
+        startup().unlink(missing_ok=True)
+
+
 def add(exe,args="",icon=None,where=None):
     c.windll.ole32.CoInitializeEx(None,2)
     found = c.c_void_p()

@@ -171,7 +171,7 @@ class StaysOn(unittest.TestCase):
 
     def begin(self,mics,words):
         said = iter(words)
-        def wire(*_):
+        def wire(*_,**__):
             w = Mock()
             w.busy.locked.return_value = False
             w.transcribe.side_effect = lambda *a,**k:self.words(said)
@@ -255,7 +255,7 @@ class StaysOn(unittest.TestCase):
 
     def test_a_slow_answer_is_asked_again(self):
         asked = []
-        def wire(*_):
+        def wire(*_,**__):
             w = Mock()
             w.busy.locked.return_value = False
             def transcribe(*a,**k):
@@ -275,7 +275,7 @@ class StaysOn(unittest.TestCase):
     def test_the_wrong_alphabet_is_asked_again(self):
         w = Mock()
         w.busy.locked.return_value = False
-        w.transcribe.side_effect = lambda pcm,model,prompt="":"scroll down" if prompt==V.HINT else "\u30b9\u30af\u30ed\u30fc\u30eb"
+        w.transcribe.side_effect = lambda pcm,model,language="en",prompt="":"scroll down" if prompt==V.HINT else "\u30b9\u30af\u30ed\u30fc\u30eb"
         self.v.wires = [w]*2
         self.assertEqual(self.v.transcribe(b"\0"*32000).result(3),"scroll down")
         self.assertFalse(E.foreign("caf\u00e9 d\u00e9j\u00e0 vu"))

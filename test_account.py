@@ -2,6 +2,7 @@
 import http.client
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -97,6 +98,15 @@ class Screens(unittest.TestCase):
         self.addCleanup(self.app.close)
         self.errors = []
         self.root.report_callback_exception = lambda *a:self.errors.append(a)
+        room = tempfile.TemporaryDirectory(prefix="zen setup é ")
+        self.addCleanup(room.cleanup)
+        import notes
+        for p in (patch.object(notes,"FILE",Path(room.name)/"in"/"notes.json"),patch("vault.load",return_value=None),
+                  patch("shortcut.startup",return_value=Path(room.name)/"a.lnk"),patch("shortcut.place",return_value=Path(room.name)/"b.lnk")):
+            p.start()
+            self.addCleanup(p.stop)
+        notes.save(seen="1")
+        self.notes = notes
         for name in ("vault.save","vault.delete","connection.browse"):
             p = patch(name)
             setattr(self,name.split(".")[1],p.start())
@@ -125,17 +135,17 @@ class Screens(unittest.TestCase):
         self.pump(.2)
         self.click("key")
         entry = self.app.account.entry
-        entry.insert(0," mock-placeholder\n")
+        entry.insert(0," sk-or-mock-placeholder\n")
         with patch.object(C,"about",side_effect=C.Refused("That key didn't work.")):
             self.click("go")
             self.pump(2,lambda:"go" in self.app.account.spots)
         self.assertFalse(self.app.session.ready)
-        self.app.account.entry.insert(0,"mock-placeholder")
+        self.app.account.entry.insert(0,"sk-or-mock-placeholder")
         with patch.object(C,"about",return_value={"is_free_tier":False}):
             self.click("go")
             self.pump(2,lambda:self.app.session.ready and not self.app.account.alive)
         self.assertTrue(self.app.session.ready)
-        self.save.assert_called_once_with("mock-placeholder")
+        self.save.assert_called_once_with("sk-or-mock-placeholder")
         self.assertEqual(self.app.panel.items,self.app.panel.tries)
 
     def test_browser_then_no_credit_then_sign_out(self):
@@ -168,6 +178,67 @@ class Screens(unittest.TestCase):
         self.app.connect()
         self.pump(.1)
         self.assertTrue(self.app.account.alive)
+
+    def test_the_whole_setup(self):
+        """From the first hello to the three things to try, only with clicks."""
+        self.notes.FILE.unlink()
+        self.app.connect()
+        card = self.app.account
+        self.assertTrue(card.guide)
+        self.click("start")
+        self.click("key")
+        card.entry.insert(0,"AIza-mock-placeholder")
+        with patch("brain.check",side_effect=lambda service,key:service) as check:
+            self.click("go")
+            self.pump(2,lambda:"try" in card.spots)
+        self.assertEqual(check.call_args.args[0].id,"google")
+        self.save.assert_called_once_with("AIza-mock-placeholder","Zenglide/google")
+        self.click("language")
+        self.click("sayfr")
+        self.click("next")
+        self.click("next")                  # Asking when it matters is already picked for somebody new.
+        self.app.summon = Mock()
+        card.keys()
+        self.app.called("talk")
+        self.assertFalse(self.app.panel.listening,"on this page the shortcut is only tried out")
+        self.app.summon.use.return_value = False
+        self.assertIn("Another app",self.app.rekey("ctrl+alt+k"))
+        self.app.summon.use.return_value = True
+        self.assertIsNone(self.app.rekey("ctrl+alt+k"))
+        self.assertIn("nearly every app",self.app.rekey("ctrl+c"))
+        self.assertIsNotNone(self.app.rekey(None))
+        self.click("next")
+        self.click("done")
+        self.pump(.2)
+        got = self.notes.load()
+        self.assertEqual((got["ai"],got["language"],got["ask"],got["shortcut"],got["seen"]),("google","fr","matters","ctrl+alt+k","1"))
+        self.assertNotIn("placeholder",self.notes.FILE.read_text(),"a key is never in the settings file")
+        self.assertFalse(card.alive)
+        self.assertEqual(self.app.panel.items,self.app.panel.tries)
+        self.app.summon = None
+
+    def test_a_key_is_never_shown_to_the_wrong_company(self):
+        self.app.connect()
+        card = self.app.account
+        card.paste()
+        card.entry.insert(0,"sk-"+"a"*32)
+        with patch("brain.ask") as ask:
+            card.enter()
+            self.pump(.3)
+            ask.assert_not_called()
+        self.assertTrue({"isdeepseek","isopenai"}<=set(card.spots))
+
+    def test_the_old_ai_stays_until_the_new_one_works(self):
+        self.app.session.use("old-placeholder")
+        self.app.connect()
+        card = self.app.account
+        card.paste()
+        card.entry.insert(0,"sk-ant-mock-placeholder")
+        with patch("brain.check",side_effect=C.Refused("That key didn't work.")):
+            card.enter()
+            self.pump(2,lambda:"go" in card.spots)
+        self.assertEqual((self.app.session.service.id,self.app.session._secret),("openrouter","old-placeholder"))
+        self.save.assert_not_called()
 
     def test_history(self):
         h = self.app.history
