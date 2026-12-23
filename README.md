@@ -8,7 +8,7 @@
 
 ## Start
 
-1. Download **Zenglide.zip** from Releases and unzip it anywhere.
+1. Download **Zenglide.zip** from [Releases](https://github.com/zen-ai-frontier/zenglide/releases/latest) and unzip it anywhere.
 2. Open **Zenglide.exe**. There is nothing to install.
 3. Press **Sign in with OpenRouter**. It runs on your own account there, so add a few dollars of credit.
 4. Click the circle and talk, or type in the bar.
