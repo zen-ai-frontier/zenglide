@@ -37,6 +37,13 @@ Voice, memory, the AI services and the safety rules are the same on every comput
 | Speech on the PC (`local.py`, `lips.py`) | The same models |
 | The sign next to the clock (`tray.py`) | The menu bar |
 
+We ran a first check on one of GitHub's Macs (macOS 26, Intel, 24 December 2026). It's a small experiment, not a Mac version:
+
+- It could see the buttons in TextEdit, take a picture of the screen, move the pointer, use Keychain and show a clear floating bar.
+- 24 of the 48 code files already load there. The other 24 stop at something only Windows has. Loading isn't the same as working.
+- Reading TextEdit took over two minutes, which is far too slow. Whether that was the borrowed machine or our simple test, we don't know yet.
+- Typing isn't proven. The test found no text box to check.
+
 It needs testing on real Macs, and Apple's developer membership (99 dollars a year) so that it opens without a warning. If you have a Mac and want to help, [say so in an issue](https://github.com/zen-ai-frontier/zenglide/issues/new/choose).
 
 ## For people who build things with AI
