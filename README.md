@@ -1,8 +1,8 @@
-<p align="center"><a href="docs/film.mp4"><img src="docs/banner.jpg" alt="Zenglide. Talk to your PC. It does the clicking." width="100%"></a></p>
+<p align="center"><a href="docs/film.mp4?raw=true"><img src="docs/banner.jpg" alt="Zenglide. Talk to your PC. It does the clicking." width="100%"></a></p>
 
 <p align="center">
 <a href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide.zip"><img src="docs/download.svg" alt="Download for Windows" height="52"></a>
-<a href="docs/film.mp4"><img src="docs/watch.svg" alt="Watch the film, 36 seconds, with sound" height="52"></a>
+<a href="docs/film.mp4?raw=true"><img src="docs/watch.svg" alt="Get the film, with sound" height="52"></a>
 </p>
 
 # Zenglide
@@ -11,7 +11,7 @@ You opened your laptop to do one thing. Then came the tabs, the files, the updat
 
 Zenglide does the other stuff. Say **"close every tab about shoes"** and they're gone. Say **"move the PDFs in Downloads to Documents"** and they're there. It uses the apps you already have, and you can keep typing while it works.
 
-<p align="center"><img src="docs/storm.webp" alt="From the film: a storm of tabs and files freezes when someone speaks, then clears" width="100%"></p>
+<p align="center"><img src="docs/film.webp" alt="The film: a letter to Grandma disappears in a storm of tabs, files, updates and settings. Someone asks for the shoe tabs to be closed and the PDFs to be moved. The storm clears and the letter goes on." width="100%"></p>
 
 ## The real thing
 

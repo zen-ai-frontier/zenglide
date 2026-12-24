@@ -17,7 +17,10 @@ A few things we care about:
 
 Needs Python 3.12 and Pillow (`pip install pillow`). For speech on the PC, and for the zip, also `pip install --no-deps sherpa-onnx-core==2.0.4`. The build downloads nothing.
 
+The code is in the `app` folder.
+
 ```powershell
+cd app
 python build.py --shortcut
 ```
 

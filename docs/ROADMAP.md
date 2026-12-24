@@ -28,7 +28,7 @@ Voice, memory, the AI services and the safety rules are the same on every comput
 
 **Mac.** The parts that need a Mac version, and what would replace them:
 
-| On Windows | On a Mac |
+| On Windows (in `app/`) | On a Mac |
 | --- | --- |
 | UI Automation reads the buttons and text in a window (`uia.py`) | The Accessibility API |
 | Sending clicks and keys (`hands.py`) | Quartz events |

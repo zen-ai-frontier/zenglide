@@ -56,7 +56,7 @@ def engine(room):
 
 def app():
     out.mkdir(exist_ok=True)
-    shutil.copyfile(here/"LICENSE",out/"LICENSE")
+    shutil.copyfile(next(p for p in (here/"LICENSE",here.parent/"LICENSE") if p.exists()),out/"LICENSE")
     with zipfile.ZipFile(out/"Zenglide.pyzw","w",zipfile.ZIP_DEFLATED) as z:
         z.writestr("__main__.py",MAIN)
         for name in PARTS:

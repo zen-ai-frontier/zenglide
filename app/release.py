@@ -9,7 +9,10 @@ out = Path(sys.argv[1]).resolve()
 if out.exists() and any(out.iterdir()):
     raise SystemExit(f"{out} is not empty")
 out.mkdir(parents=True,exist_ok=True)
-for file in sorted(here.glob("*.py"))+[here/n for n in ("README.md","PRIVACY.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","LICENSE")]:
+(out/"app").mkdir()
+for file in here.glob("*.py"):
+    shutil.copyfile(file,out/"app"/file.name)       # In a folder of their own, so the page starts with the README.
+for file in [here/n for n in ("README.md","PRIVACY.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","LICENSE")]:
     shutil.copyfile(file,out/file.name)
 shutil.copytree(here/"docs",out/"docs")
 shutil.copytree(here/".github",out/".github")
