@@ -91,6 +91,11 @@ class Acting(unittest.TestCase):
         self.a.eyes = Mock()
         self.a.words = "click pay now and send it"
         self.a.outcome = None
+        # Whatever window the person running the tests has in front has no say in them.
+        kind = H.kind
+        for fake in (patch.object(A.H,"kind",lambda h:"" if h==ctypes.windll.user32.GetForegroundWindow() else kind(h)),):
+            fake.start()
+            self.addCleanup(fake.stop)
 
     def view(self,*items):
         self.a.view = A.View()

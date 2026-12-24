@@ -2,6 +2,7 @@
 
 Everything else in the app writes one kind of request. A service turns that into its own kind, and its answers back.
 """
+import base64
 import http.client
 import ipaddress
 import json
@@ -126,6 +127,15 @@ class Service:
     def speak(self,text,voice):
         return {"model":self.says,"input":text,"voice":self.voices.get(voice) or next(iter(self.voices.values())),"response_format":"pcm"}
 
+    def sounds(self,reply):
+        """The pieces of what it says, as they come in: plain sound, 24000 samples a second."""
+        while piece := reply.read1(9600):
+            yield piece
+
+    def spoken(self,model,language,prompt):
+        """What goes along with a recording that has to become words."""
+        return {"model":model,"response_format":"json","language":language,"prompt":prompt}
+
     # ---- looking things up ---------------------------------------------------------
 
     def search(self,question,brief,deep):
@@ -171,6 +181,7 @@ class OpenRouter(Service):
 class Claude(Service):
     id,name,host = "anthropic","Claude","api.anthropic.com"
     chat,models,looks = "/v1/messages","/v1/models?limit=100",True
+    plan = "https://claude.ai/settings/billing"     # where the bigger plans switch on their monthly money for keys
     keys,money = "https://platform.claude.com/settings/keys","https://platform.claude.com/usage"
     quick,careful = ("claude-haiku-5-5",),("claude-sonnet-5-6","claude-sonnet-5-5")
     family = r"claude-haiku-\d+(?:-\d+)*"
@@ -343,6 +354,24 @@ class Gemini(Service):
     keys,money = "https://aistudio.google.com/api-keys","https://aistudio.google.com/usage"
     quick,careful = ("gemini-3.8-flash","gemini-3.7-flash","gemini-3.6-flash","gemini-3.5-flash"),("gemini-4-neon","gemini-4-hydrogen","gemini-3.8-flash")
     family = r"gemini-\d+(?:\.\d+)?-flash"
+    mouth,says = "/v1beta/interactions","gemini-3.8-flash-lite-tts"
+    voices = {"daniel":"Charon","river":"Schedar","sarah":"Achernar","george":"Iapetus","brian":"Algenib"}
+
+    def speak(self,text,voice):
+        return {"model":self.says,"input":[{"type":"user_input","content":[{"type":"text","text":text}]}],"stream":True,
+                "response_format":{"type":"audio","mime_type":"audio/l16","sample_rate":24000},
+                "generation_config":{"speech_config":[{"voice":self.voices.get(voice) or self.voices["daniel"]}]}}
+
+    def sounds(self,reply):
+        for line in reply:
+            if not line.startswith(b"data:") or line[5:].strip()==b"[DONE]":
+                continue
+            got = json.loads(line[5:])
+            if got.get("error"):
+                raise RuntimeError("The voice had a problem.")
+            part = got.get("delta") or {}
+            if part.get("type")=="audio" and part.get("data"):
+                yield base64.b64decode(part["data"])
 
     def ears(self,names):
         return self.quick_model
@@ -375,6 +404,23 @@ class Grok(Service):
     id,name,host = "xai","Grok","api.x.ai"
     keys,money = "https://console.x.ai","https://console.x.ai"
     quick = careful = ("grok-4.7","grok-4.6","grok-4.5")
+    speech,hears,looks = "/v1/stt","grok-voice-transcribe-2.0",True
+    mouth,says,price = "/v1/tts","grok-tts",.000015
+    voices = {"daniel":"leo","river":"sal","sarah":"ara","george":"rex","brian":"atlas"}
+
+    def speak(self,text,voice):
+        return {"text":text,"voice_id":self.voices.get(voice) or self.voices["daniel"],"language":"auto","output_format":{"codec":"pcm","sample_rate":24000}}
+
+    def spoken(self,model,language,prompt):
+        return {"model":model,"language":language}
+
+    def search(self,question,brief,deep):
+        return "/v1/responses",{"model":self.quick_model,"input":[{"role":"system","content":brief},{"role":"user","content":question}],"store":False,
+                                "tools":[{"type":"web_search"}],"include":["no_inline_citations"]}
+
+    def found(self,got):
+        text,links = OpenAI.found(self,got)     # Its titles are only numbers, so the name of the site says more.
+        return text,[(urllib.parse.urlsplit(url or "").hostname if not title or str(title).isdigit() else title,url) for title,url in links]
     family = r"grok-\d+(?:\.\d+)?"
 
     def effort(self,body):

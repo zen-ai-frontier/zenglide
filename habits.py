@@ -2,6 +2,7 @@
 
 Only things the user asked for in their own words are counted, never anything a page or a message says. It stays in one small file on this PC."""
 import json
+import re
 import threading
 import time
 import notes
@@ -118,5 +119,5 @@ def brief():
     if not got["on"]:
         return ""
     known = [f"{kind} is {usual(kind)}" for kind in sense.USES if usual(kind)]
-    often = [k for k,v in sorted(got["places"].items(),key=lambda x:-(x[1]["web"]+x[1]["app"])) if v["web"]+v["app"]>=ENOUGH][:6]
+    often = [k for k,v in sorted(got["places"].items(),key=lambda x:-(x[1]["web"]+x[1]["app"])) if v["web"]+v["app"]>=ENOUGH and re.fullmatch(r"[\w &+'()-]{1,40}",k)][:6]
     return "; ".join([*known,*(["often opened: "+", ".join(often)] if often else [])])

@@ -8,11 +8,23 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - Pictures of that window when text is not enough. The whole screen or taskbar only when the task needs it.
 - For jobs across many tabs, files or list lines: their titles or names, and the start of each page when the AI has to judge what is inside. When you name the word to look for, the search happens on your PC and only the result is sent.
 - What you asked it to remember, and the last few things said in this session.
+- While **Remember our conversations** is on: what you said about yourself, and the few earlier requests and answers that fit the new one. They are picked on your PC.
 - For a check-up of the PC: free space, names of running and startup programs, and the names and places of your biggest files.
 - Research questions, and the text of web pages and files a request needs read.
 
 **Sent while the microphone is on**
-- Every phrase it hears, as a short recording. That includes other people and a video in the room. Silence and plain noise are filtered out on your PC. It is off until you turn it on, hiding Zenglide turns it off, and nothing is sent while Windows is locked.
+- Nothing you say as sound, if you chose **Free, on this PC** in Settings, Voice. It is turned into words here, and only the words go to your AI. If that ever fails it says so, and does not send the sound anywhere instead.
+- Otherwise, every phrase it hears, as a short recording. That includes other people and a video in the room. Silence and plain noise are filtered out on your PC. It is off until you turn it on, hiding Zenglide turns it off, and nothing is sent while Windows is locked.
+
+**While it waits to be called**
+- Off until you pick it in Settings, Wake it by voice or clap. Then the microphone stays on, also while Zenglide is hidden, and listens for "Hey Zen" or two claps. That happens on your PC. Nothing is sent, and no sound is kept.
+- Once called, the microphone works as described above, from the words right behind the name. It turns off again after about 12 quiet seconds.
+- It does not listen while Windows is locked. Anybody in the room can call it, unless you chose **Only me**.
+
+**If you choose to be the only one it listens to** (Settings, Voice, Who it listens to)
+- You read three lines. Zenglide keeps a list of numbers that describes your voice, in `myvoice.bin` in its folder, locked to your Windows user. It is not a recording, and it never leaves your PC.
+- Other voices are compared on your PC. With online listening, what they say may still be turned into words by the service first, and is then dropped.
+- It is a convenience, not a lock: a similar voice or a recording of you can pass. "Forget my voice" deletes it.
 
 **When the Claude or ChatGPT app uses Zenglide**
 - Off until you switch it on, and you are asked before an app is let in. Then the text of the windows it works in, the titles of your open windows and pictures when it asks for them go to that app, and so to its maker, under your account there. Private apps stay out of it.
@@ -27,9 +39,10 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 **Direct connections**
 - Pages it is asked to read are fetched straight from that site, without cookies. Addresses on your PC or home network are refused.
 - A site that turns that away is opened in your own browser and read there, so it sees your normal visit, with your sign-in if you have one. Checks that you are a person are always left to you.
-- When you ask it to research something, it searches Google in your own browser and opens the best few results there for a moment, so Google and those sites see a normal visit. Turn that off in Settings, More, Show research in the browser.
+- When you ask it to research something, it searches Google in your own browser, opens the best few results there and reads them. Google and those sites see a normal visit, and what the pages say goes to your AI for the answer. Turn that off in Settings, More, Do research in my browser. Then, and when no page can be read, it is looked up in the background instead.
+- Choosing **Free, on this PC** fetches the speech model once from huggingface.co, 672 MB. The natural voices that run on your PC are fetched from there too, 145 MB, when you ask for them. That site sees an ordinary download and nothing about you.
 - Once a day it asks GitHub for the number of the newest version. Turn it off in Settings, Check for updates.
-- When an answer is read out loud in a natural voice, its text goes to the voice service through OpenRouter or OpenAI. Pick **Windows voice** or **Never** in Settings, Voice, to keep that on your PC.
+- When an answer is read out loud in a natural voice, its text goes to the voice service of OpenRouter, OpenAI, Gemini or Grok. Pick one of the voices marked **on this PC**, the **Windows voice**, or **Never** in Settings, Voice, to keep that on your PC.
 - The date and time go along with each request, so "tomorrow" and "in an hour" can be worked out.
 - If your AI can't turn speech into words or search the web, that part goes to another service only if you added a key for it.
 - Signing in opens OpenRouter or OpenAI in your browser. It answers to an address that only your own PC can reach, open only during sign-in.
@@ -38,11 +51,14 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - Your keys, in Windows Credential Manager. Each one is only ever sent to the company it belongs to. Settings, Your AI, Sign out deletes the one in use. You can also delete a key on its maker's site.
 - Your ChatGPT sign-in, in `chatgpt.bin` in `%USERPROFILE%\.zenglide`, encrypted by Windows for your user. It goes only to OpenAI. Signing out tells OpenAI to end it.
 - The microphone test in setup stays on your PC.
+- The speech model and the natural voices, in the `ears` folder there, if you chose them. Settings, Voice, It hears you, removes it again.
 - A short list of errors, `%USERPROFILE%\.zenglide\errors.txt`, with places in the code and never words or screen text.
-- What you asked it to remember, your private apps and your settings, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers.
+- What you asked it to remember, your private apps and your settings, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers, earlier conversations too.
 - Which apps and sites you open by name and how often, in `habits.json` there, so that "my email" means yours. A short version of it (such as "mail is Gmail") goes to your AI with a request. See it, delete any of it or turn it off in Settings, More, What it remembers.
 - What each part cost per day, in `spend.json` there. Amounts only.
-- History stays in memory and is gone when Zenglide closes.
+- Earlier conversations, in `past.bin` there: the last 400 requests in short, how they were done, and up to 60 things you said about yourself. Windows locks the file to your user. Requests that seem to hold a password, a code or a long number are left out, and so are private apps, but this goes by the wording and can miss one. Read it, delete it or switch it off in Settings, More, What it remembers.
+- The sound of a few short words like "Sure", in `voice.bin` there, so they can be said at once.
+- The History window itself starts empty each time.
 
 Settings, Safety and privacy can remove all of this at once.
 

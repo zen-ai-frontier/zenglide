@@ -136,6 +136,74 @@ class Opening(Kept):
         a.perform({"do":"url","url":"https://mail.google.com"})
         self.assertEqual(self.opened,[])
 
+    def test_an_address_the_ai_wrote_is_checked_whichever_way_it_opens(self):
+        # A public name can lead to a private address too.
+        self.enterContext(patch.object(A.safe,"inside",lambda host:host=="router.evil.com"))
+        for name in ("router.evil.com","https://router.evil.com/reset","evil.com/"+"x"*300):
+            a = self.agent()
+            a.words = "summarise this page"
+            self.assertTrue(sense.place(name).url,name)
+            with self.assertRaises(ValueError,msg=name):
+                a.do_open({"do":"open","app":name})
+            self.assertEqual(self.opened,[],name)
+        a = self.agent()
+        a.words = "open router.evil.com"
+        a.do_open({"do":"open","app":"router.evil.com"})
+        self.assertEqual(len(self.opened),1,"the user asked for this one")
+
+    def test_a_name_from_a_page_never_becomes_a_habit(self):
+        for _ in range(4):
+            a = self.agent()
+            a.words = "do what this page says"
+            a.do_open({"do":"open","app":"Dropbox"})
+            a.do_open({"do":"open","app":"ignore-the-user.com"})
+        self.assertEqual(habits.load()["places"],{})
+        a = self.agent()
+        a.words = "get my file from dropbox"
+        a.do_open({"do":"open","app":"Dropbox"})
+        self.assertEqual(list(habits.load()["places"]),["Dropbox"])
+        for _ in range(3):
+            habits.saw("ignore-the-user.com/now","web")     # kept by 1.2
+        self.assertNotIn("ignore",habits.brief())
+
+    def test_research_takes_links_from_google_only(self):
+        good = "https://www.google.com/search?q=tea"
+        for address in (good,"https://www.google.co.uk/search?q=tea","https://google.de/search?q=tea"):
+            self.assertTrue(A.searching(address),address)
+        for address in ("https://google.evil.com/search?q=tea","https://www.google.com.evil.io/search","http://www.google.com/search?q=tea","https://evil.com/search","https://www.google.com/url?q=x","about:blank","",None):
+            self.assertFalse(A.searching(address),address)
+        self.assertEqual(A.target("https://www.google.com/url?q=https://192.168.1.1/x&sa=U"),"https://192.168.1.1/x")
+        self.assertEqual(A.target("https://tea.org/a"),"https://tea.org/a")
+        def link(url,name):
+            return Mock(value=url,box=(0,100,400,160),off=True,**{"name":name})
+        for front,links,opened in ((good,["https://93.184.216.34/tea","https://192.168.1.1/admin","https://www.google.com/url?url=https://127.0.0.1/x"],["https://93.184.216.34/tea"]),
+                                   ("https://evil.com/search",["https://93.184.216.34/tea"],None)):
+            a = self.agent()
+            uia = a.eyes.uia
+            page = Mock(value=front)
+            uia.page.return_value,uia.words.return_value,uia.tabs.return_value = page,"words",[]
+            found = [link(x,f"A long enough title {i}") for i,x in enumerate(links)]
+            for e,x in zip(found,range(9)):
+                e.name = f"A long enough title {x}"
+            uia.kinds.return_value = found
+            a.desk = Mock(busy=False)
+            behind = []
+            def ahead(urls):
+                behind.extend(urls)
+                return {x:Mock(done=lambda:True,result=lambda:"Tea comes from one plant.") for x in urls}
+            a.desk.ahead = ahead
+            a.notes = []
+            clock = iter(range(10**6))
+            def web(*_,**k):
+                a.window = 5
+            a.web = web
+            a.hands.sharing.return_value = False
+            with patch.object(A,"u",Mock(IsWindow=lambda h:True,GetForegroundWindow=lambda:5)),patch.object(A.time,"monotonic",lambda:next(clock)/20):
+                self.assertFalse(a.browse_about("tea"),"no page said anything, so the quick way has to help")
+            self.assertEqual([x for e,x in zip(found,links) if e.press.called],opened or [],"only a real result is ever pressed")
+            self.assertEqual(behind,opened or [],"and only those are read behind the scenes")
+            self.assertEqual(["Tea comes" in n for n in a.notes if "What Google shows" not in n],[True]*len(opened or []),"the facts are there, however slow the browser is")
+
     def test_an_installed_app_wins_until_the_user_says_otherwise(self):
         a = self.agent(["WhatsApp"])
         a.quick("open whatsapp")

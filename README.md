@@ -17,9 +17,11 @@ Made and tested on Windows 11. It should run on 64-bit Windows 10 too, but nobod
 
 ## Use the plan you already have
 
-**ChatGPT.** Press **Continue with ChatGPT** and allow it on OpenAI's own page. What Zenglide does then counts towards the limits of your ChatGPT plan. This uses OpenAI's [Sign in with ChatGPT for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source), which is a preview, so it can change. It doesn't turn speech into words, so voice needs a key of its own.
+**ChatGPT.** Press **Continue with ChatGPT** and allow it on OpenAI's own page. What Zenglide does then counts towards the limits of your ChatGPT plan. This uses OpenAI's [Sign in with ChatGPT for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source), which is a preview, so it can change. It doesn't turn speech into words, but Zenglide can do that itself, free, on your PC.
 
-**Claude.** Anthropic [doesn't let other apps sign in with a Claude plan](https://code.claude.com/docs/en/legal-and-compliance), so it works the other way round. Press **Use my Claude plan**, switch on the Claude app, close Claude completely and open it again. Then ask Claude: "Use Zenglide to tidy my Downloads". Claude does the thinking on your plan, and Zenglide does the work on your PC. The ChatGPT app can use Zenglide the same way.
+**Claude.** Anthropic [doesn't let other apps sign in with a Claude plan](https://code.claude.com/docs/en/legal-and-compliance). But Max, Ultra and Team plans [include money for a Claude key every month](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans), and with that key you talk to Zenglide like with any other AI. Press **Use my Claude plan** and follow the three steps. A Pro plan doesn't include it, so there you pay for a key apart.
+
+The Claude app can also use Zenglide as its hands, on any plan. Press **Or give Zenglide's hands to the Claude app**, switch on the Claude app, close Claude completely and open it again. Then ask Claude: "Use Zenglide to tidy my Downloads". Claude does the thinking on your plan, and Zenglide does the work on your PC. The ChatGPT app can use Zenglide the same way.
 
 Zenglide asks you before it lets an app in. Esc stops it and takes the permission back. Switching it off removes it from that app's settings.
 
@@ -47,6 +49,8 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 
 **Research.** It searches in your browser while you watch, reads the best pages and writes a short answer with its sources. Move to another window and it leaves the browser alone and finishes in the background. Settings, More can turn the browser part off.
 
+**It remembers.** What you talked about, what you said about yourself and how it did a job are still there after a restart, so "what were we doing yesterday?" works. The file is locked to your Windows user, and you can read, delete or switch it off in Settings, More, What it remembers.
+
 **It learns what you like.** After a few times it knows that "my email" means Gmail. This stays in a file on your PC, and a short version goes to your AI with a request. Settings, More, What it remembers shows all of it. You can delete any line, or turn learning off.
 
 | | |
@@ -55,6 +59,8 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 | Esc, the stop button, or saying "stop" | Ends the task at once |
 | Ctrl+Alt+Z (Win+Alt+Z on some keyboards) | Hides it, with the microphone off, or brings it back |
 | Drag the circle | Docks it left, centre or right |
+| The sign next to the clock | A click brings it up, a right click opens the menu |
+| Arrow keys and Enter | Move through the open menu |
 
 ## Before you use it
 
@@ -68,7 +74,7 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 
 A question shows what will be pressed, the words it will send and the amount when there is one. No answer means no. Paying and deleting need a click on Allow, so a voice in the room can't do it.
 
-- What you ask, and the text of the windows it uses, goes to the AI. So does sound while the microphone is on. [What leaves your PC](PRIVACY.md)
+- What you ask, and the text of the windows it uses, goes to the AI. So does sound while the microphone is on, unless you let your PC do the listening. [What leaves your PC](PRIVACY.md)
 - Buttons that send, pay, delete, install or accept are pressed only when your own words ask for that. It never pays twice in one request.
 - Name an app or site as private and it is never read or pictured.
 - Files go to the Recycle Bin, and "put them back" undoes a move or delete. Closed tabs come back with Ctrl+Shift+T.
@@ -102,9 +108,36 @@ These are the models with OpenRouter. With another key, Zenglide picks a quick a
 
 ## Voice, and other AIs
 
-Ask out loud and it answers out loud, while the words light up in a small box. Drag the box anywhere, or push it into the side of the screen to keep it as a tab. Cut in by saying "stop" or its name, or press Esc. **Settings, Voice** has six voices, one of them the free one in Windows, and a choice between always, only when you talk, and never. The natural voices need an OpenRouter or OpenAI key. With OpenRouter an answer costs roughly half a cent.
+Ask out loud and it answers out loud, while the words light up in a small box. Drag the box anywhere, or push it into the side of the screen to keep it as a tab. It answers with a quick word at once and thinks meanwhile. Just talk over it to cut in: it stops in the middle of the word, listens, and knows what you never heard. "Mm-hm" lets it carry on, "go on" picks up where it stopped, and "say that again" repeats it. Esc silences it.
 
-A ChatGPT plan and Claude, Grok and DeepSeek keys can't turn speech into words. Add a second key from OpenRouter, OpenAI or Gemini for that, or type instead. DeepSeek and your own server can't look things up on the web either, so Zenglide uses another key you added, or your browser.
+**It can listen to you alone.** In Settings, Voice, Who it listens to, choose "Only me" and read three lines. After that a television, a door or a friend doesn't interrupt it. It fetches a 29 MB model once, and your voice stays on your PC. A similar voice can still get through.
+
+**Every AI gets a voice, ears and the web.** Zenglide uses what your AI offers and fills the rest:
+
+| Your AI | Hears you with | Speaks with | Looks things up with |
+| --- | --- | --- | --- |
+| OpenRouter | `gpt-4o-mini-transcribe` | ElevenLabs v4 Turbo | Perplexity Sonar |
+| OpenAI key | `gpt-4o-mini-transcribe` | `gpt-4o-mini-tts` | its own search |
+| Gemini key | Gemini | `gemini-3.8-flash-lite-tts` | Google |
+| Grok key | `grok-voice-transcribe-2.0` | Grok's voices | its own search |
+| ChatGPT plan, Claude key | your PC | your PC | their own search |
+| DeepSeek, your own server | your PC | your PC | your browser |
+
+"Your PC" is free and works without internet: Parakeet listens (672 MB, once) and Supertonic 3 speaks (145 MB, once). They also step in when an online one doesn't answer. Until you fetch the voice, the one in Windows speaks. If you added a key for another service as well, that one is used first.
+
+**Call it from across the room.** In Settings, Wake it by voice or clap, choose "Hey Zen", two claps, or both, or just ask: "wake up when I clap". It is off until you do, and the listening happens on your PC. The name needs the free speech model.
+
+ **Settings, Voice** has six voices, one of them the free one in Windows, and a choice between always, only when you talk, and never. The natural voices need an OpenRouter or OpenAI key. With OpenRouter an answer costs roughly half a cent.
+
+**How it hears you** is up to you, in setup or in Settings, Voice:
+
+| | Free, on this PC | Online, small cost |
+| --- | --- | --- |
+| What you say | Never leaves your PC | Goes to OpenRouter, OpenAI or Gemini, with your key |
+| Languages | 25 European ones, such as English, Spanish, French and German | Nearly all |
+| Needs | One 672 MB download, 8 GB of memory, about 1 GB of it while it listens | Internet, and a key that can do it |
+
+On the 8-core laptop it was tested on, the free one answers in about a third of a second. If your AI can't listen (a ChatGPT plan, Claude, Grok, DeepSeek), the free one means no second key. DeepSeek and your own server can't look things up on the web either, so Zenglide uses another key you added, or your browser.
 
 Only OpenRouter has been used for real so far. The others are tested against a pretend copy of each service. If one misbehaves, please open an issue.
 
@@ -118,7 +151,7 @@ Only OpenRouter has been used for real so far. The others are tested against a p
 
 ## Build it yourself
 
-Needs Python 3.12 and Pillow (`pip install pillow`). The build downloads nothing.
+Needs Python 3.12 and Pillow (`pip install pillow`). For speech on the PC, and for the zip, also `pip install --no-deps sherpa-onnx-core==2.0.4`. The build downloads nothing.
 
 ```powershell
 python build.py --shortcut
@@ -133,8 +166,11 @@ python build.py --shortcut
 | `files.py`, `pc.py`, `research.py` | Files, the PC check-up, web look-ups and page reading |
 | `safe.py` | Rules the AI cannot talk its way around: programs, commands, sending, addresses |
 | `sense.py`, `habits.py` | Which names are websites, and what it learned about you |
+| `lips.py` | Speaking with a natural voice on this PC |
+| `manners.py`, `past.py`, `wake.py`, `who.py` | How it talks, earlier conversations, being called, whose voice it is |
 | `notes.py`, `spend.py`, `aloud.py` | What it remembers, what it cost, reading aloud |
 | `voice.py`, `ears.py`, `spoken.py`, `microphone.py` | Listening, and telling a voice from noise |
+| `local.py`, `hearing.py` | Speech into words on the PC, and choosing how |
 | `brain.py`, `wire.py`, `connection.py`, `vault.py` | The AI services, streaming, setup, and where keys are kept |
 | `plan.py` | Signing in with a ChatGPT plan |
 | `bridge.py`, `door.py` | Letting the Claude and ChatGPT apps use Zenglide (MCP) |
@@ -148,4 +184,6 @@ Problems and ideas are welcome as issues. `%USERPROFILE%\.zenglide\errors.txt` l
 
 MIT licence. Parts come from Freefall, copyright (c) 2026 Freefall contributors. See [LICENSE](LICENSE).
 
-Zenglide is an independent project. It is not made by, connected to or endorsed by OpenAI, Anthropic, Perplexity, OpenRouter or Microsoft. Their names only say what it works with.
+Speech on the PC runs on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT). The model is [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) by NVIDIA, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), in the smaller form made for sherpa-onnx. The model that tells voices apart is CAM++ from [WeSpeaker](https://github.com/wenet-e2e/wespeaker) (Apache 2.0), trained on [VoxCeleb](https://www.robots.ox.ac.uk/~vgg/data/voxceleb/) (CC BY 4.0). The voices on your PC are [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) by Supertone, under its [OpenRAIL-M licence](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), which rules out harmful uses.
+
+Zenglide is an independent project. It is not made by, connected to or endorsed by OpenAI, Anthropic, NVIDIA, Perplexity, OpenRouter or Microsoft. Their names only say what it works with.

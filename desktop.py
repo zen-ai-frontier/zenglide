@@ -14,21 +14,30 @@ import door
 from panel import Panel
 from voice import Voice
 from ears import off
+from spoken import is_stop
 from agent import MODEL,Agent
 from history import History
 from hands import Apps,Hands,front_window
 import aloud
 import hands
+import hearing
+import lips
+import local
+import manners
 import notes
+import past
 import summon
 from wire import Race,Wire
 import shortcut
+import tray
 import updates
+import wake
+import who
 from overlay import Overlay
 from faults import note
 
 USER = c.windll.user32
-NAME = re.compile(r"(?:[zsx][ea]nd?|then)[ -]?(?:gl[iy]de?r?s?|cl[iy]de|slide|guide|lied)\b",re.I)
+NAME = re.compile(r"(?:[zsx][ea](?:nd?|m)|then)[ -]?(?:gl[iy]de?r?s?|cl[iy]de|slide|guide|lied)\b",re.I)
 
 
 def aware():
@@ -49,6 +58,15 @@ def middle(h):
     return (a+r)//2,(b+d)//2
 
 
+CUT = " … [the user cut you off here and never heard the rest]"
+
+
+def heard_only(reply,rest):
+    """An answer as far as the user heard it."""
+    at = reply.find(rest[:60]) if rest else -1
+    return reply[:at].rstrip()+CUT if at>=0 else reply
+
+
 class Desktop:
     def __init__(self,root):
         self.root = root
@@ -66,6 +84,9 @@ class Desktop:
         self.wasted,self.hinted = 0,False
         self.area,self.checked = None,0.
         self.turn = None
+        self.since = time.time()                # what came before this is remembered, what comes after is still known
+        self.unsaid = None                      # (the rest of an answer that was cut off, when)
+        self.spoke = 0                          # whose answer came last
         self.latest = None                      # the last site or app opened by name, in case it was the wrong one of the two
         self.history = History(root)
         aloud.mouth = self.mouth
@@ -213,6 +234,12 @@ class Desktop:
         if event.widget is not self.root:
             return
         self.session.forget()
+        if self.waiting:
+            self.waiting.stop()
+        if self.learning:
+            self.learning.stop()
+        who.helper.sleep()
+        lips.helper.sleep()
         if self.way_in:
             self.way_in.close()
         if self.summon:
@@ -240,12 +267,15 @@ class Desktop:
             self.overlay.answers.clear()
             aloud.hush()
         self.drain()
+        if agent and self.active and not agent.nodded:
+            self.nod(agent)
         if agent and self.active and agent.answering:
             words = " ".join(agent.words.split())
             self.overlay.answers.work(words[:1].upper()+words[1:],agent.trail or [agent.stage])
         if time.monotonic()-self.checked>1:
             self.checked = time.monotonic()
             self.fit()
+            self.attend()
         if not self.active:
             self.last_window = front_window() or self.last_window
 
@@ -294,7 +324,9 @@ class Desktop:
         self.wire.warm()
 
     def overheard(self,text):
-        """Talk in the room that keeps turning out not to be for Zenglide. After three of those it waits for its name."""
+        """Talk in the room that keeps turning out not to be for Zenglide. After three of those within a minute it waits for its name."""
+        if self.wasted and time.monotonic()-self.idle>60:
+            self.wasted = 0                     # That was a while ago. Whoever speaks now deserves an answer.
         if self.wasted<3:
             return False
         if NAME.search(text):
@@ -315,6 +347,26 @@ class Desktop:
         if isinstance(self.turn,Agent):
             self.turn.hear(text)
             return
+        if is_stop(text):
+            aloud.hush()                        # Nothing is running, so this is only about its talking. No answer to that.
+            return
+        if spoken and manners.YES.fullmatch(text) and not (self.chat and "?" in self.chat[-1][1][-200:] and time.monotonic()-self.idle<180):
+            return                              # A yes to a question nobody asked. Acting on it would press whatever is on the screen.
+        if self.unsaid and time.monotonic()-self.unsaid[1]<300 and manners.GO_ON.fullmatch(text):
+            self.go_on()
+            return
+        if self.chat and manners.AGAIN.fullmatch(text):
+            self.unsaid = None
+            words = self.chat[-1][1].replace(CUT,"")
+            self.overlay.answers.show(words)
+            if notes.load()["aloud"]!="never":
+                aloud.say(aloud.gist(words))
+            return
+        way = wake.asked(text)
+        if way is not None:
+            now = notes.load()["wake"]
+            self.wake_by("both" if way and now and now!=way else way)
+            return
         quick = summon.instant(text)
         if quick and self.instant(*quick,spoken=spoken):
             return
@@ -326,6 +378,7 @@ class Desktop:
             self.wire = self.race()
         window = self.last_window if self.last_window and USER.IsWindow(self.last_window) else None
         aloud.hush()
+        self.unsaid = None
         self.panel.close_menu()
         quick,careful = self.session.service.quick_model,self.session.service.careful_model
         agent = self.turn = Agent(self,quick if isinstance(quick,str) else MODEL,self.wire,window)
@@ -333,8 +386,12 @@ class Desktop:
             agent.better = careful
         if self.past:
             agent.before = "Earlier in this chat:\n"+"\n".join(self.past[-3:])+"\n\n"
+        agent.memory = past.brief(text,self.since)
         agent.chat = list(self.chat)
         agent.hearing,agent.spoken = listening,spoken
+        agent.aloud = self.speaks(agent)
+        if spoken and agent.aloud:
+            POOL.submit(aloud.prepare,manners.stock(notes.load()["language"]))
         self.active = True
         self.overlay.reset_pointer()
         self.overlay.ink.clear()
@@ -407,6 +464,8 @@ class Desktop:
             return False
         return True
 
+    tray = None
+
     def called(self,what):
         """A shortcut, or Zenglide opened a second time."""
         if what=="toggle" and not self.panel.tucked:
@@ -420,6 +479,10 @@ class Desktop:
         if what=="talk" and card and card.alive and card.pressed():
             return
         self.panel.tuck(False)
+        if what=="menu":
+            if not self.panel.menu_open:
+                self.panel.menu()
+            return
         if what=="talk":
             self.panel.voice()
         elif not self.active:
@@ -440,20 +503,187 @@ class Desktop:
     def mouth(self):
         """Who says answers out loud: (service, key holder, voice), or None for Windows."""
         voice = notes.load()["voice"]
-        found = self.session.mouth() if voice!="windows" else None
-        return (*found,voice) if found else None
+        if voice=="windows":
+            return None
+        if voice in lips.VOICES and lips.ready():
+            return lips.me(voice)
+        found = self.session.mouth()
+        return (*found,"daniel" if voice in lips.VOICES else voice) if found else lips.me() if lips.ready() else None
 
     def speaks(self,agent):
         how = notes.load()["aloud"]
         return how=="always" or how=="talk" and bool(getattr(agent,"spoken",False))
 
-    def reply(self,agent,text,over=True):
+    def nod(self,agent):
+        """A word at once, the way a person would, so nobody wonders whether they were heard. The thinking goes on meanwhile."""
+        if not agent.spoken or not agent.aloud or agent.said or agent.count or agent.question or aloud.speaking.is_set():
+            agent.nodded = True
+            return
+        if time.monotonic()-self.voice.last<.55 or not manners.finished(agent.words):
+            return                              # They may only be taking a breath.
+        agent.nodded = True
+        language = notes.load()["language"]
+        if language or re.search(r"\b(?:the|my|is|what|open|you|to|it|please|can|me)\b",agent.words,re.I):
+            self.nods = getattr(self,"nods",-1)+1
+            aloud.lead(manners.nod(agent.words,language or "en",self.nods))
+
+    idle,met,learning = 0.,False,None
+
+    def stranger(self):
+        """Somebody else spoke. Say so once, so a wrong guess about the user is not a riddle."""
+        if not self.met:
+            self.met = True
+            self.overlay.answers.show("I heard another voice and left it alone, because I only listen to you. If that was you: Settings, Voice, Who it listens to.")
+
+    def know_me(self,again=False):
+        """Only the user's own voice counts from now on. It learns that voice first."""
+        show = lambda text:self.post(lambda:self.overlay.answers.show(text))
+        if self.learning or who.fetch.busy:
+            return
+        if not local.engine():
+            show("This copy of Zenglide came without the part that can do that. The download from GitHub has it.")
+            return
+        if who.ready() and who.known() and not again:
+            notes.save(mine=True)
+            who.helper.warm()
+            show("Done. I only stop for your voice, and only listen to you.")
+            return
+        def learned(good):
+            def after():
+                self.learning = None
+                if good:
+                    notes.save(mine=True)
+                    self.overlay.answers.show("Got it. From now on I only stop for your voice, and only listen to you.")
+            self.post(after)
+        def begin():
+            if not who.ready():
+                show(who.fetch.error or "The download stopped. Pick it again and it carries on.")
+                return
+            if self.voice.recorder:
+                self.voice.stop()
+            if self.waiting:
+                self.waiting.stop()
+                self.waiting = None
+            aloud.hush()
+            self.learning = who.Learn(show,learned)
+        if who.ready():
+            begin()
+        else:
+            show("One moment, I'm getting the part that knows voices (29 MB). It stays on this PC.")
+            who.fetch.start(lambda:self.post(begin))
+
+    waiting = None                              # what waits to be called, while the user wants that
+    trying = 0.                                 # it was just switched on, and the user is trying it out
+
+    def wake_by(self,way):
+        """Switch waking on or off, and try it out at once, so nobody has to guess whether it works."""
+        show = self.overlay.answers.show
+        if way in ("name","both") and not local.ready():
+            why = hearing.missing()
+            if way=="name":
+                show(why or "To hear its name, Zenglide first needs the free listening part on this PC. Clapping works without it.")
+                if not why:
+                    hearing.show(self)
+                return
+            way = "clap"
+        notes.save(wake=way)
+        if self.waiting:
+            self.waiting.stop()
+            self.waiting = None
+        self.trying = 0.
+        if not way:
+            show("Off. Click the circle or press the shortcut to open me.")
+            return
+        if self.voice.recorder:
+            self.voice.stop()                   # It can only wait to be called while it is not listening already.
+        def ready():
+            self.trying = time.monotonic()
+            show({"name":"It's on. Try it now: say “Hey Zen”.","clap":"It's on. Try it now: clap twice, not too fast.","both":"It's on. Try it now: say “Hey Zen”, or clap twice."}[way])
+        if way=="clap":
+            return ready()
+        def warm():
+            try:
+                local.ears.hear(bytes(32000))
+            except (RuntimeError,OSError) as exc:
+                return self.post(lambda text=str(exc):show(text))
+            self.post(lambda:ready() if notes.load()["wake"]==way else None)
+        show("One moment, I'm getting my ears ready…")
+        POOL.submit(warm)
+
+    def tried(self):
+        """Nothing came of it. Say what was heard, so the user knows what to change."""
+        self.trying = 0.
+        w = self.waiting
+        if not w or w.trouble:
+            text = "I can't get to a microphone. Check that one is plugged in, and that Windows Settings, Privacy, Microphone lets desktop apps use it."
+        elif w.top<250:
+            text = "I'm getting almost no sound. In Windows Settings, Sound, check that the right microphone is chosen and turn its volume up."
+        elif w.heard:
+            text = f"I heard “{' '.join(w.heard.split()[:8])}”. Say “Hey Zen” first, with a tiny pause before it."
+        else:
+            text = "I hear the room, but nothing that called me yet. It stays on: come a little closer, or clap harder, with half a second between the two."
+        self.overlay.answers.show(text)
+
+    def attend(self):
+        """Once a second: wait for a call when that is switched on, and let the microphone rest again after one."""
+        voice = self.voice
+        if voice.recorder and voice.guest and not self.active and not voice.talking and not aloud.speaking.is_set() and (
+                time.monotonic()-max(voice.last,voice.opened,self.panel.settled)>12):
+            voice.stop()
+        way = notes.load()["wake"] if self.session.ready and not voice.recorder and not self.learning else ""
+        if way in ("name","both") and not local.ready():
+            way = "clap" if way=="both" else ""
+        if self.waiting and (self.waiting.way!=way or not self.waiting.thread.is_alive()):
+            self.waiting.stop()
+            self.waiting = None
+        if way and not self.waiting:
+            self.waiting = wake.Wake(self,way)
+        if self.trying and time.monotonic()-self.trying>15:
+            self.tried()
+
+    def woken(self,rest,mic,pieces):
+        """Somebody called. Open up and listen, with anything they said right behind the name."""
+        self.waiting = None
+        if self.trying:
+            self.trying = 0.
+            self.overlay.answers.show("That works. I'm listening.")
+        if self.voice.recorder or not self.session.ready or not self.session.ears():
+            mic.close()
+            return
+        self.panel.tuck(False)
+        self.panel.bloom.v += 9
+        self.voice.start(mic,pieces)
+        if rest:
+            self.tell(rest,spoken=True)
+        else:
+            POOL.submit(wake.chime)
+
+    def cut_off(self,got):
+        """The user spoke up in the middle of an answer. Remember how far it had got: they never heard the rest."""
+        if not got or not got[0] or not got[2]:
+            return
+        (who,_),_,rest = got
+        self.unsaid = rest,time.monotonic()
+        if isinstance(self.turn,Agent) and id(self.turn)==who:
+            self.turn.cut = rest
+        elif self.chat and self.spoke==who:
+            self.chat[-1] = self.chat[-1][0],heard_only(self.chat[-1][1],rest)
+
+    def go_on(self):
+        """'Go on': the rest of what it was saying, from the start of that sentence's rest."""
+        rest,self.unsaid = self.unsaid[0],None
+        self.overlay.answers.show(rest)
+        aloud.say(rest)
+        if self.chat and self.chat[-1][1].endswith(CUT):
+            self.chat[-1] = self.chat[-1][0],self.chat[-1][1][:-len(CUT)]+" "+rest
+
+    def reply(self,agent,text,over=True,begins=0,key=None):
         """Show an answer in its box, and say it when the user is talking. It may still be growing."""
         if self.turn is not agent or not text or self.overlay.answers.waved(text):
             return
         loud = self.speaks(agent)
         if loud:
-            aloud.grow(aloud.gist(text),over)
+            aloud.grow(text[:begins]+aloud.gist(text[begins:]),over,begins,key)
         words = " ".join(agent.words.split())
         self.overlay.answers.reply(text,words[:1].upper()+words[1:],loud)
 
@@ -463,21 +693,27 @@ class Desktop:
             return
         self.turn = None
         did = [s[:140] for s in agent.steps if not s.startswith(("FAILED","Looked","The user","Those same","Not typed","Unknown","The connection"))]
-        self.wasted = self.wasted+1 if agent.spoken and not did and not agent.said and not error else 0
+        self.idle = time.monotonic()
+        self.wasted = self.wasted+1 if agent.spoken and not who.on() and not did and not agent.said and not error else 0
         reply = " ".join(agent.said) or error or "Done"
         self.history.write(f"You · {agent.words}\n"+"".join(f"      {s}\n" for s in did[-20:])+f"Zenglide · {reply}")
         self.past.append(f"User: {agent.words[:300]}\nYou did: {'; '.join(agent.steps[-8:])[:500]}\nYou said: {reply[:300]}")
+        if not error and (did or agent.said):
+            POOL.submit(past.keep,agent.words,heard_only(" ".join(agent.said),agent.cut).replace(CUT,"") or "Done",did)
         if agent.said and not error:
-            self.chat = [*self.chat[-11:],(agent.words[:1500],reply[:1200])]
+            self.chat = [*self.chat[-11:],(agent.words[:1500],heard_only(reply[:1200],agent.cut))]
+            self.spoke = id(agent)
+        loud = bool(error) and self.speaks(agent)
         if error:
-            loud = self.speaks(agent)
-            if loud:
-                aloud.say(error)
             self.overlay.answers.reply(error,agent.words,loud)
         late = "" if error else agent.unread.strip()
         self.finish(error or "Finished",hold=7000 if agent.pointed else 900,keep=True)
+        if agent.spoken and agent.aloud and did and not agent.said and not error and not late:
+            aloud.say("Done.")                  # Asked out loud, so it is told out loud, as on a phone.
+        if loud:
+            aloud.say(error)                    # Ending the request silences what was being said, so this comes after.
         if late:
-            self.tell(late,self.voice.talking)          # Said just as the last request ended.
+            self.tell(late,self.voice.talking,spoken=agent.spoken)          # Said just as the last request ended.
 
     def hide_from_capture(self,on):
         """Keep the bar, pointer and cards out of the pictures the model sees, during a request only."""
@@ -536,6 +772,8 @@ class Desktop:
     def close(self):
         if self.active:
             self.finish("Stopped")
+        if self.tray:
+            self.tray.close()
         self.root.destroy()
 
 
@@ -558,6 +796,8 @@ def main():
         if event:
             app.summon = summon.Summon(lambda what:app.post(lambda:app.called(what)),event,notes.load()["shortcut"])
             root.after(20000,app.look_for_news)
+            app.tray = tray.Tray(lambda what:app.post(lambda:app.called(what)),icon)
+            root.after(4000,lambda:(hearing.resume(app),lips.resume(app)))
         try:
             app.doors(True)
         except OSError as exc:

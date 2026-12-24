@@ -98,8 +98,8 @@ class Bar(unittest.TestCase):
             p.menu_open = True
             self.pump(.5)
             a,b,r,_ = p.drop_box()
-            top,tall = p.rows()[index]
-            self.click((a+r)/2,b+p.px(top+tall/2))
+            left,top,wide,tall = p.cells()[index]
+            self.click(a+p.px(left+wide/2),b+p.px(top+tall/2))
             self.pump(.2)
             if name=="What you can say":
                 self.assertEqual((p.title,p.menu_open),("What you can say",True))
@@ -198,7 +198,7 @@ class Bar(unittest.TestCase):
             self.pump(.7)
             self.assertEqual((len(p.items),p.menu_open),(3,True))
             a,b,r,_ = p.drop_box()
-            self.click((a+r)/2,b+p.px(8+46*.5))
+            self.click((a+r)/2,b+p.px(10+46*.5))
             self.pump(.3)
             tell.assert_called_once_with(p.tries[0][0])
         with patch("shortcut.place",return_value=Path("nowhere")),patch("shortcut.add") as add:
@@ -206,6 +206,79 @@ class Bar(unittest.TestCase):
             self.assertEqual([i[0] for i in p.items],["Settings","What you can say","History","Add to Start menu","Hide","Quit"])
             p.pin()
             add.assert_called_once()
+
+    def test_dots_leave_the_slim_bar_alone(self):
+        p,app = self.panel,self.app
+        app.session = Mock(ready=True)
+        p.focused = False
+        self.pump(1)
+        self.assertLess(p.out.x,.05)
+        for anchor in (0,2,1):
+            p.anchor = anchor
+            self.pump(.9)
+            self.click(*p.slot(p.buttons["more"]))
+            self.pump(.9)
+            self.assertEqual((p.menu_open,p.slight),(True,True))
+            self.assertLess(p.out.x,.05,"the circle and the typing box stay away")
+            a,_,r,_ = p.drop_box()
+            self.assertLess(r-a,p.px(240))
+            self.assertGreaterEqual(p.x.x-p.W/2+a,p.left-1)
+            self.assertLessEqual(p.x.x-p.W/2+r,p.right+1)
+            self.click(*p.slot(p.buttons["more"]))
+            self.pump(.6)
+            self.assertFalse(p.menu_open)
+            self.assertLess(p.out.x,.05,"and closing it does not open the bar")
+        p.menu()
+        p.over = None
+        p.walk("Down")
+        p.walk("Down")
+        self.assertEqual(p.items[p.over[1]].label,p.items[1].label)
+        p.settings()                        # a deeper page needs the room, but still not the bar
+        self.pump(.8)
+        self.assertLess(p.out.x,.05)
+        self.assertGreater(p.wing.x,200)
+        p.start_page()
+        self.pump(.8)
+        self.assertLess(p.wing.x,120)
+        p.line.set("hello")                 # typing is a reason to open it
+        self.pump(.8)
+        self.assertEqual((p.slight,p.out.x>.9),(False,True))
+        p.line.set("")
+        p.close_menu()
+
+    def test_menu_by_keyboard(self):
+        p,opened = self.panel,[]
+        p.menu()
+        p.slight = False                    # the tiles of the whole bar
+        with patch("shortcut.place",return_value=Path(__file__)):
+            p.start_page()
+        p.items = [x._replace(act=lambda n=x.label:opened.append(n)) for x in p.items]
+        p.items = [x for x in p.items if x.label!="Connect your AI"]
+        labels = [x.label for x in p.items]
+        for keys,name in ((["Down"],"Settings"),(["Right","Right"],"History"),(["Down"],"Quit"),(["Left"],"Hide"),(["Up"],"Settings"),(["Tab"],"What you can say")):
+            for k in keys:
+                p.walk(k)
+            self.assertEqual(labels[p.over[1]],name)
+        p.walk("Return")
+        self.assertEqual(opened,["What you can say"])
+        self.assertIsNone(p.hit(p.drop_box()[0]+1,p.drop_box()[3]+50))
+
+    def test_sign_by_the_clock(self):
+        import tray
+        from mark import icon
+        got = []
+        t = tray.Tray(got.append,icon)
+        self.assertTrue(t.ready.wait(5))
+        self.assertTrue(t.hwnd)
+        for what in (0x202,0x205,0x200):            # a click, a right click, only moving over it
+            tray.u.PostMessageW(t.hwnd,tray.CALL,1,what)
+        t.close()
+        self.assertEqual((got,t.there,t.thread.is_alive()),(["show","menu"],False,False),"and it is gone when Zenglide closes")
+        p,app = self.panel,self.app
+        p.close_menu()
+        p.tuck(True)
+        app.called("menu")
+        self.assertEqual((p.tucked,p.menu_open),(False,True))
 
     def test_start_menu_entry(self):
         import shortcut,tempfile

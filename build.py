@@ -15,23 +15,43 @@ import zipfile
 here = Path(__file__).resolve().parent
 out = here/"dist"
 sys.path.insert(0,str(here))
-PARTS = ("agent","aloud","answers","bar","brain","bridge","card","connection","desktop","door","ears","faults","files","habits","halo","hands","history","ink","mark","memory","notes","microphone",
-         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","sense","spend","spoken","summon","uia","updates","vault","voice","wire")
+PARTS = ("agent","aloud","manners","past","wake","who","answers","bar","brain","bridge","card","connection","desktop","door","ears","faults","files","habits","halo","hands","hearing","history","ink","lips","local","mark","memory","notes","microphone",
+         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","sense","spend","spoken","summon","tray","uia","updates","vault","voice","wire")
 MAIN = """import os
 import sys
 try:
     if os.environ.get('ZENGLIDE_BRIDGE') or '--bridge' in sys.argv:
         import bridge
         bridge.main()
+    elif os.environ.get('ZENGLIDE_EARS'):
+        import local
+        local.serve()
     else:
         import desktop
         desktop.main()
 except Exception as exc:
-    if '--smoke' in sys.argv or os.environ.get('ZENGLIDE_BRIDGE'):
+    if '--smoke' in sys.argv or os.environ.get('ZENGLIDE_BRIDGE') or os.environ.get('ZENGLIDE_EARS'):
         raise
     import ctypes
     ctypes.windll.user32.MessageBoxW(None,str(exc),'Zenglide',16)
 """
+
+
+def engine(room):
+    """What runs the speech model on the PC. Two files from the sherpa-onnx-core package, when that is installed."""
+    from importlib import metadata
+    try:
+        pack = metadata.distribution("sherpa-onnx-core")
+    except metadata.PackageNotFoundError:
+        return False
+    if pack.version!="2.0.4":
+        raise SystemExit("Speech on the PC needs sherpa-onnx-core 2.0.4")
+    room.mkdir(exist_ok=True)
+    for name in ("sherpa-onnx-c-api.dll","onnxruntime.dll"):
+        new = Path(pack.locate_file("sherpa_onnx/lib/"+name))
+        if not (room/name).exists() or (room/name).stat().st_size!=new.stat().st_size:     # It may be in use.
+            shutil.copyfile(new,room/name)
+    return True
 
 
 def app():
@@ -41,6 +61,7 @@ def app():
         z.writestr("__main__.py",MAIN)
         for name in PARTS:
             z.write(here/(name+".py"),name+".py")
+    engine(out/"ears")
     from mark import icon
     icon(256).save(out/"Zenglide.ico",sizes=[(n,n) for n in (16,24,32,48,64,128,256)])
     pythonw = Path(sys.executable).with_name("pythonw.exe")
@@ -53,6 +74,16 @@ SKIP = {"site-packages","unittest","test","tests","idlelib","turtledemo","ensure
         "sqlite3","dbm","curses","wsgiref","xmlrpc","multiprocessing","asyncio"}
 DLLS = ("_bz2","_ctypes","_decimal","_elementtree","_hashlib","_lzma","_queue","_socket","_ssl","_tkinter","_uuid","_wmi","pyexpat","select",
         "unicodedata","winsound")
+SPEECH = """Speech on your PC
+
+The program that runs it is sherpa-onnx 2.0.4, https://github.com/k2-fsa/sherpa-onnx, Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), with ONNX Runtime, https://github.com/microsoft/onnxruntime, MIT License,
+Copyright (c) Microsoft Corporation.
+
+The model is not in this folder. Zenglide fetches it when you choose it: Parakeet TDT 0.6B v3 by NVIDIA,
+https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3, made smaller for sherpa-onnx, under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+"""
 READ = """ZENGLIDE
 
 1. Unzip this folder and put it anywhere you like.
@@ -126,6 +157,9 @@ finally:
 ''')
     shutil.copyfile(out/"Zenglide.pyzw",room/"Zenglide.pyzw")
     shutil.copyfile(out/"Zenglide.ico",room/"Zenglide.ico")
+    if not (out/"ears").exists():
+        raise SystemExit("The download needs speech on the PC: pip install --no-deps sherpa-onnx-core==2.0.4")
+    shutil.copytree(out/"ears",room/"ears")
     (room/"READ ME.txt").write_text(READ,encoding="utf-8")
     (room/"licences").mkdir()
     shutil.copyfile(out/"LICENSE",room/"licences"/"Zenglide.txt")
@@ -133,6 +167,7 @@ finally:
     for file in pil.parent.glob("[Pp]illow-*.dist-info/**/LICENSE*"):
         if file.is_file():
             shutil.copyfile(file,room/"licences"/"Pillow.txt")
+    (room/"licences"/"Speech.txt").write_text(SPEECH,encoding="utf-8")
     for name in ("tcl8.6","tk8.6"):
         for file in (base/"tcl"/name).glob("license.terms"):
             shutil.copyfile(file,room/"licences"/(name+".txt"))

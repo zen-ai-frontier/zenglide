@@ -121,11 +121,25 @@ _POLITE = r"hey|ok|okay|please|freefall|s'il te plait|por favor|bitte|من فض�
 _LEAD = re.compile(rf"^(?:(?:{_POLITE})\s+)+")
 _TRAIL = re.compile(rf"(?:\s+(?:{_POLITE}))+$")
 
+# "You can stop speaking now", "just stop scrolling", "stop doing that", "shut up"
+_ENOUGH = re.compile(
+    r"(?:(?:hey|ok|okay|please|no|oh|bro|man|dude|just|now|and|so|zen\w*|you can|you may|you should|can you|could you|would you|will you|you need to|i said|i want you to|i need you to) )*"
+    r"(?:stop (?:speaking|talking|reading|scrolling|typing|clicking|moving|repeating|doing (?:that|this|it|so)|what you(?:'re| are) doing|saying (?:that|it|the same (?:thing|things))|"
+    r"it|that|this|everything|now|already)(?: (?:to me|it|that|this|yourself|out loud|aloud|the same thing|over and over|again and again))*|stop|shut up|be quiet|quit it|cut it out)"
+    r"(?: (?:now|please|ok|okay|right now|already|bro|man|dude|zen\w*|thanks|thank you))*"
+)
+
 
 def is_stop(text: str) -> bool:
     s = _norm(clean_transcript(text))
     s = _TRAIL.sub("", _LEAD.sub("", s)).strip()
-    if s in _STOP_WORDS:
+    if s in _STOP_WORDS or _ENOUGH.fullmatch(s):
+        return True
+    # "What same result? You can stop speaking, okay?" The last thing said is what counts.
+    ends = [x for x in re.split(r"[.!?。！？]+", clean_transcript(text)) if x.strip()]
+    while len(ends) > 1 and _TRAIL.sub("", _LEAD.sub("", _norm(ends[-1]) + " ")).strip() in ("", "hey", "ok", "okay", "please", "thanks", "thank you"):
+        ends.pop()
+    if len(ends) > 1 and _ENOUGH.fullmatch(_norm(ends[-1])):
         return True
     # "stop, stop" / "arrête arrête"
     parts = s.split()

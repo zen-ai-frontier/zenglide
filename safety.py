@@ -4,10 +4,14 @@ from card import INK,SOFT,WARN,Card
 from hands import browse
 import brain
 import door
+import lips
+import local
 import notes
+import past
 import plan
 import shortcut
 import vault
+import who
 
 HOME = "https://github.com/zen-ai-frontier/zenglide"
 RULES = {"matters":"It asks you before it pays, sends, deletes, installs or runs something.","every":"It asks you before every step.",
@@ -82,8 +86,17 @@ def erase(app):
         except OSError:
             left.append("the Start menu")
     app.panel.record(False)
+    try:
+        local.fetch.stop()
+        lips.fetch.stop()
+        local.remove()
+        who.remove()
+        lips.remove()
+    except OSError:
+        left.append("the speech model")
+    past.close()
     folder = Path(notes.FILE).parent
-    for name in ("notes.json","habits.json","spend.json","errors.txt","chatgpt.bin","door.json"):      # Only what is ours, by name.
+    for name in ("notes.json","habits.json","past.bin","voice.bin","myvoice.bin","spend.json","errors.txt","chatgpt.bin","door.json"):      # Only what is ours, by name.
         try:
             (folder/name).unlink(missing_ok=True)
         except OSError:

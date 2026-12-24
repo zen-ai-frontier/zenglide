@@ -31,7 +31,7 @@ class Dialogs(unittest.TestCase):
     def test_a_request_starts_the_agent_and_more_text_joins_it(self):
         import bar
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         # Signed out: the sign-in opens and the words wait in the bar.
         app.session.ready = False
         with patch("desktop.Agent") as made,patch.object(app,"connect") as connect:
@@ -54,6 +54,21 @@ class Dialogs(unittest.TestCase):
         self.assertTrue(agent.halt.is_set())
         self.assertFalse(app.active)
 
+    def test_be_quiet_and_a_stray_yes_start_nothing(self):
+        app = self.app
+        app.session = Mock(ready=True,mouth=lambda:None)
+        with patch.object(desktop.Agent,"start") as made,patch("desktop.Race"),patch.object(desktop.aloud,"hush") as hush:
+            for text in ("You can stop speaking.","Please stop speaking.","What same result? You can stop speaking, okay?"):
+                app.tell(text,spoken=True)
+            self.assertEqual(hush.call_count,3)
+            app.tell("是的。",spoken=True)
+            app.tell("Yes.",spoken=True)
+            made.assert_not_called()
+            app.chat,app.idle = [("daily?","Should I run the daily one?")],time.monotonic()
+            app.tell("Yes.",spoken=True)
+            made.assert_called_once()
+            app.turn = None
+
     def test_a_drawing_error_does_not_kill_stop(self):
         app,ran = self.app,[]
         self.root.report_callback_exception = lambda *a:ran.append("reported")
@@ -66,7 +81,7 @@ class Dialogs(unittest.TestCase):
         """Click the circle once, with generated audio and a fake transcript."""
         from array import array
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         app.warm = Mock()
         n = desktop.Voice.__init__.__globals__["Stream"].size//2
         # A buzz 125 times a second that swells and fades, as a voice does.
@@ -95,7 +110,7 @@ class Dialogs(unittest.TestCase):
 
     def test_the_mic_outlives_a_task_and_a_second_press_ends_it(self):
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         with patch("voice.Stream") as capture,patch("voice.Wire"),patch.object(app,"warm"), \
              patch.object(desktop.Agent,"start"),patch("desktop.Race"):
             capture.return_value.fresh.return_value = []
@@ -134,7 +149,7 @@ class Dialogs(unittest.TestCase):
 
     def test_saying_stop_listening_turns_it_off(self):
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         with patch("voice.Stream") as capture,patch("voice.Wire"),patch.object(app,"warm"),patch.object(desktop.Agent,"start") as made:
             capture.return_value.fresh.return_value = []
             app.panel.voice()
@@ -154,7 +169,7 @@ class Dialogs(unittest.TestCase):
 
     def test_hiding_never_leaves_the_mic_on(self):
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         for hide in (app.panel.hide,lambda:app.called("toggle"),lambda:app.tell("hide"),lambda:app.panel.press("close")):
             with patch("voice.Stream") as capture,patch("voice.Wire"),patch.object(app,"warm"):
                 capture.return_value.fresh.return_value = []
@@ -169,7 +184,7 @@ class Dialogs(unittest.TestCase):
 
     def test_talk_in_the_room_stops_starting_requests(self):
         app = self.app
-        app.session = Mock(ready=True)
+        app.session = Mock(ready=True,mouth=lambda:None)
         with patch.object(desktop.Agent,"start") as start,patch("desktop.Race"):
             for i in range(3):
                 app.tell("and then the detective said",spoken=True)

@@ -189,21 +189,27 @@ class Desk:
 
     def sources(self,text,most):
         """The answer, with the words of the pages behind it, so a report rests on what they really say."""
-        urls = re.findall(r"https://[^\s|]+",text.rpartition("\nSources: ")[2])[:most]
-        if urls:
-            def one(url):
-                try:
-                    return "\n--- From "+url+"\n"+fetch(url,most=3500)
-                except (RuntimeError,ValueError,OSError):
-                    return ""           # That page can't be read this way. The answer still stands.
-            pool = ThreadPoolExecutor(len(urls))
-            jobs = [pool.submit(one,x) for x in urls]
-            until = time.monotonic()+3.5
-            while not all(j.done() for j in jobs) and time.monotonic()<until and not self.stop.is_set():
-                time.sleep(.03)
-            pool.shutdown(False,cancel_futures=True)
-            text += "".join(j.result() for j in jobs if j.done())
-        return text
+        jobs = self.ahead(re.findall(r"https://[^\s|]+",text.rpartition("\nSources: ")[2])[:most],3500)
+        until = time.monotonic()+3.5
+        while not all(j.done() for j in jobs.values()) and time.monotonic()<until and not self.stop.is_set():
+            time.sleep(.03)
+        return text+"".join("\n--- From "+url+"\n"+j.result() for url,j in jobs.items() if j.done() and j.result())
+
+    @staticmethod
+    def ahead(urls,most=6000):
+        """{address: what its page says, once it is here}. Empty for a page that can't be read this way."""
+        def one(url):
+            try:
+                return fetch(url,most=most)
+            except (RuntimeError,ValueError,OSError):
+                return ""
+        urls = list(dict.fromkeys(urls))
+        if not urls:
+            return {}
+        pool = ThreadPoolExecutor(len(urls),thread_name_prefix="ahead")
+        jobs = {url:pool.submit(one,url) for url in urls}
+        pool.shutdown(False)
+        return jobs
 
     def read(self,url,links=False):
         self.add(url,lambda:fetch(url,links),True)

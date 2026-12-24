@@ -375,6 +375,18 @@ class Automation:
         except OSError:
             return None
 
+    def console(self,hwnd,most=60000):
+        """Everything a command window says, also what has scrolled away. The newest part when it is long.
+
+        Windows Terminal calls it text and the old window a document, so this is not found the way a page is."""
+        root = self.window(hwnd)
+        boxes = [e for number in (50020,50030) for e in (self.kinds(root,number,40) if root else ()) if e.box[2]>e.box[0]]
+        for e in sorted(boxes,key=lambda e:(e.box[0]-e.box[2])*(e.box[3]-e.box[1])):
+            text = self.words(e,2_000_000)
+            if text and text.strip():
+                return "\n".join(line.rstrip() for line in text.rstrip()[-3*most:].replace("\r","").split("\n"))[-most:]
+        return ""
+
     @staticmethod
     def at_top(e):
         """True when the cursor stands before the first letter of a box, with nothing selected."""

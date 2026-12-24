@@ -162,10 +162,7 @@ class Wire:
         """Turn words into speech. heard(piece) gets it as it arrives, 24000 samples a second, and says whether to go on."""
         def work():
             reply = self.request(self.service.mouth,self.service.speak(text,voice))
-            while True:
-                piece = reply.read1(9600)
-                if not piece:
-                    break
+            for piece in self.service.sounds(reply):
                 if self.stop.is_set() or heard(piece) is False:
                     raise Stopped()
             spend.add(self.service.says,{"cost":len(text)*self.service.price})
@@ -187,7 +184,7 @@ class Wire:
         elif isinstance(self.service,brain.OpenRouter):
             body = {"model":model,"input_audio":sound,**({"language":language} if language else {}),**({"prompt":prompt} if prompt else {})}
         else:
-            body,kind = form({"model":model,"response_format":"json","language":language,"prompt":prompt},out.getvalue())
+            body,kind = form(self.service.spoken(model,language,prompt),out.getvalue())
         def work():
             got = json.loads(self.request(where,body,kind).read(1_000_000))
             spend.add(model,got.get("usage"))

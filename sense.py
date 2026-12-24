@@ -257,8 +257,8 @@ RIGHT = re.compile(rf"^\W*(?:no|nope|nah|not (?:that(?: one)?|there|the app|the 
                    rf"(?:(?:i (?:meant|said|want(?:ed)?)|open it|do it|not (?:the app|that|there))\W+)*(?:(?:in|on|with|as|using)\s+)?(?:(?:the|my|a)\s+)*(?:new\s+)?"
                    rf"(?:(?P<browser>{'|'.join(sorted(BROWSERS,key=len,reverse=True))})(?: tab)?|(?P<web>(?:web ?)?browser|web ?site|web|tab)|(?P<app>(?:desktop |real |actual )?app))\W*$",re.I)
 
-RESEARCH = re.compile(r"\b(?:research\w*|deep dive|look into|investigat\w*|find out (?:about|more|everything)|recherch\w*|investiga\w*|ricerc\w*)\b",re.I)
-TOPIC = re.compile(r"^(?:do (?:me )?(?:a bit of |some |a |the |deep |quick |more )*research|research|look into|find out (?:more )?about|(?:do )?a deep dive|investigate)\s+(?:(?:on|about|into|for me|whether|if|the topic of)\s+)*(?P<what>.{4,})$",re.I|re.S)
+RESEARCH = re.compile(r"\b(?:research\w*|deep dive|look (?:it |this |that |them |\w+ )?(?:up|into|online)|search (?:it |this |that |\w+ )?(?:up|online|the web|the internet)|google (?:it|this|that|for|what|how|why|who|when|where|whether)|check online|(?:on|from) the (?:web|internet)|browse|investigat\w*|find out (?:about|more|everything)|recherch\w*|investiga\w*|ricerc\w*)\b",re.I)
+TOPIC = re.compile(r"^(?:(?:research|look (?:it )?up|look online|search (?:it )?up|google(?: it)?|find out)(?:,| and)? (?:tell|show|explain to|let) me(?: know)?(?: about)?|look up|search up|search (?:the web|online|the internet) for|google(?=\s+(?:what|how|why|who|when|where|which|whether|is|are|does|can)\b)|do (?:me )?(?:a bit of |some |a |the |deep |quick |more )*research|research|look into|find out (?:more )?about|(?:do )?a deep dive|investigate)\s+(?:(?:on|about|into|for me|whether|if|the topic of)\s+)*(?P<what>.{4,})$",re.I|re.S)
 
 
 def topic(text):

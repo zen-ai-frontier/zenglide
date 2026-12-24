@@ -4,6 +4,7 @@ Tk supplies the window, focus and events. No Tk widget is visible: every pixel i
 composed here, so edges, shadows and motion stay smooth at any display scale.
 """
 import ctypes as c
+import functools
 from ctypes import wintypes as wt
 import math
 import re
@@ -15,9 +16,14 @@ import bar
 import aloud
 import mark
 import habits
+import hearing
+import lips
+import local
 import notes
+import past
 import shortcut
 import summon
+import who
 from collections import namedtuple
 from mark import STEPS as TURN,blend,icons
 from pointer import Surface,artwork
@@ -36,6 +42,7 @@ HALF = 206                      # half as wide as what hangs under the bar
 WIDTH,HEIGHT = 460,584          # surface, in DIP
 PILL_TOP,PILL_H,PAD = 60,46,20  # pill box and shadow margin
 CIRCLE = 62
+LITTLE = 112                    # the same for the short menu under the slim bar
 SMALL,OPEN = 268,412
 ROW = 46
 ICONS = {"mic":"\ue720","send":"\ue74a","stop":"\ue71a","more":"\ue712","close":"\ue8bb"}
@@ -49,8 +56,10 @@ TRY = ("Close every tab about shoes","Write 200 words about green tea","Tidy my 
 ASKS = {"matters":("Only when it matters","Before paying, sending, deleting, installing"),"every":("Before every step","Each click and everything it types"),
         "never":("Never","It gets on with it. Esc always stops it")}
 WHEN = {"talk":("When you talk to it","You ask out loud, it answers out loud"),"always":("Always","Typed questions too"),"never":("Never","Answers are only shown")}
+WAKE = {"":("Off","Click the circle or press the shortcut"),"name":("Say “Hey Zen”","The microphone stays on, only on this PC"),"clap":("Clap twice","The same, and it only knows claps"),"both":("Name or claps","Either one opens it")}
 SPEAKERS = {"daniel":("Daniel","British, calm, like a butler"),"river":("River","Calm and clear"),"sarah":("Sarah","Soft and warm"),"george":("George","British and warm"),"brian":("Brian","Deep and slow"),
-            "windows":("Windows voice","Free, and stays on this PC")}
+            "theo":("Theo","A man's voice. Free, on this PC"),"miles":("Miles","A deeper man's voice. Free, on this PC"),"nora":("Nora","A woman's voice. Free, on this PC"),"iris":("Iris","A higher woman's voice. Free, on this PC"),
+            "windows":("Windows voice","Plain, but always there")}
 Item = namedtuple("Item","label icon act value on stay sub",defaults=(None,None,False,None))     # on: a switch. stay: the menu stays open
 
 
@@ -123,31 +132,91 @@ def liquid(W,H,box,r,reach,neck=0,pad=20,top="#171b22",bottom="#101319"):
     """The bar, and the way it hangs on the screen's edge. Close to the edge the two flow together like a drop, with hollow
     shoulders, and further away it lets go. box is (left, top, right, bottom), and neck how wide it still hangs on."""
     up = 3*reach+4                      # the edge is drawn above the picture, so none of it shows
+    a,b,x,low = [round(v) for v in box]
+    # Only the corners and shoulders are worked out. Between them every row and column is the same, so one of each is drawn and pulled wide.
+    far = 3*reach+round(1.5*pad)+2
+    side = a+max(round(r),(x-a-neck+1)//2 if neck>2 else 0)+far
+    wide,cut = W,W-2*side-1
+    if cut>8 and a==W-x:
+        W,x = W-cut,x-cut
+        neck = max(0,neck-cut) if neck>2 else neck
+    else:
+        cut = 0
+    head,foot = max(0,b)+round(r)+far,H-low+round(r)+far
+    tall,skip = H,H-head-foot-1
+    if skip>8:
+        H,low = H-skip,low-skip
+    else:
+        skip = 0
+    mask,rim,soft = edges(W,H,up,a,b,x,low,max(1,min(round(r),(low+skip-b)//2)),round(r),reach,neck,pad)
+    if skip:
+        mask,rim,soft = [pull(m,head,skip,False) for m in (mask,rim,soft)]
+        H = tall
+    out = Image.new("RGBA",(W,H),"#000000")
+    out.putalpha(soft)
+    shade = Image.linear_gradient("L").crop((0,0,1,256)).resize((1,H))
+    body = Image.composite(Image.new("RGB",(1,H),bottom),Image.new("RGB",(1,H),top),shade).resize((W,H),Image.Resampling.NEAREST).convert("RGBA")
+    body.putalpha(mask)
+    out.alpha_composite(body)
+    if cut:
+        out,rim = pull(out,side,cut,True),pull(rim,side,cut,True)
+    light = spread(*out.size).copy()
+    light.putalpha(rim)
+    out.alpha_composite(light)
+    return out
+
+
+@functools.lru_cache(12)
+def spread(w,h):
+    """The colours of the circle from left to right, a little paler, for the edge of the glass."""
+    row = Image.new("RGB",(64,1))
+    row.putdata([tuple(round(v+(255-v)*.25) for v in mark.blend(min(1,max(0,(i-10)/43)))) for i in range(64)])
+    return row.resize((w,1),Image.Resampling.BICUBIC).resize((w,h)).convert("RGBA")
+
+
+@functools.lru_cache(24)
+def edges(W,H,up,a,b,x,low,r,high,reach,neck,pad):
+    """The outline, its lit rim and its shadow. Kept, because a sheet that only gets longer has the same ones in every frame."""
     mask = Image.new("L",(W,H+up))
     d = ImageDraw.Draw(mask)
     d.rectangle((0,0,W,up-2),fill=255)
-    a,b,x,low = [round(v) for v in box]
-    d.rounded_rectangle((a,b+up,x-1,max(b+2,low)+up-1),max(1,min(round(r),(low-b)//2)),fill=255)
+    d.rounded_rectangle((a,b+up,x-1,max(b+2,low)+up-1),r,fill=255)
     if neck>2:
-        d.rectangle((round((a+x-neck)/2),0,round((a+x+neck)/2)-1,b+up+round(r)),fill=255)
+        d.rectangle((round((a+x-neck)/2),0,round((a+x+neck)/2)-1,b+up+high),fill=255)
     # Softened and cut off again: that is what makes the hollow curves where two shapes meet.
-    gain = 2.2*reach
-    mask = mask.filter(ImageFilter.GaussianBlur(reach)).point([max(0,min(255,round((v-128)*gain+128))) for v in range(256)]).crop((0,up,W,H+up))
+    mask = mask.filter(ImageFilter.GaussianBlur(reach)).point(harden(reach)).crop((0,up,W,H+up))
     inner = ImageChops.darker(ImageChops.offset(mask,1,0),ImageChops.offset(mask,-1,0))
     inner = ImageChops.darker(inner,ImageChops.darker(ImageChops.offset(mask,0,-1),ImageChops.offset(mask,0,1)))
     inner.paste(mask.crop((0,0,W,1)),(0,0))
-    rim = ImageChops.subtract(mask,inner)
-    soft = ImageChops.offset(mask,0,round(pad*.24)).filter(ImageFilter.GaussianBlur(pad*.36))
-    out = Image.new("RGBA",(W,H),"#000000")
-    out.putalpha(soft.point(lambda v:round(v*.4)))
-    shade = Image.linear_gradient("L").resize((W,H))
-    body = Image.composite(Image.new("RGB",(W,H),bottom),Image.new("RGB",(W,H),top),shade).convert("RGBA")
-    body.putalpha(mask)
-    out.alpha_composite(body)
-    light = Image.new("RGBA",(W,H),"#dfe9ff")
-    light.putalpha(rim.point(lambda v:round(v*.13)))
-    out.alpha_composite(light)
+    rim = ImageChops.subtract(mask,inner).point(dim(.4))
+    return mask,rim,ImageChops.offset(mask,0,round(pad*.24)).filter(ImageFilter.GaussianBlur(pad*.36)).point(dim(.4))
+
+
+def pull(im,at,more,across):
+    """Make a picture wider or taller by repeating one column or row."""
+    w,h = im.size
+    if across:
+        out = Image.new(im.mode,(w+more,h))
+        out.paste(im.crop((0,0,at,h)),(0,0))
+        out.paste(im.crop((at,0,at+1,h)).resize((more+1,h),Image.Resampling.NEAREST),(at,0))
+        out.paste(im.crop((at+1,0,w,h)),(at+more+1,0))
+    else:
+        out = Image.new(im.mode,(w,h+more))
+        out.paste(im.crop((0,0,w,at)),(0,0))
+        out.paste(im.crop((0,at,w,at+1)).resize((w,more+1),Image.Resampling.NEAREST),(0,at))
+        out.paste(im.crop((0,at+1,w,h)),(0,at+more+1))
     return out
+
+
+@functools.lru_cache(256)
+def dim(by):
+    """A table that makes every value that much weaker. Kept, because working one out for each frame is slow."""
+    return [round(v*by) for v in range(256)]
+
+
+@functools.lru_cache(64)
+def harden(reach):
+    return [max(0,min(255,round((v-128)*2.2*reach+128))) for v in range(256)]
 
 
 def nine(art,cap,w,h):
@@ -202,6 +271,8 @@ class Panel:
         self.settled = 0
         self.done = False                       # the last task finished by itself, which the bar says for a moment
         self.menu_open = False
+        self.slight = False                     # The menu hangs small under the slim bar, which stays as it is
+        self.wing = Spring(HALF,360,34)         # half the width of what hangs there
         self.page = "menu"
         self.pulse = 0
         self.phase = 0.
@@ -227,6 +298,8 @@ class Panel:
         self.title,self.depth = "",0
         self.row = Spring(0,520,40)
         self.row_h = Spring(ROW,520,40)
+        self.col,self.col_w = Spring(0,520,40),Spring(2*HALF,520,40)
+        self.veil,self.opened = mark.Veil(),-9.
         self.row_on = Spring(0)
         self.bloom = Spring(.4,300,16)
         self.bloom.goal = 1
@@ -240,6 +313,8 @@ class Panel:
 
         self.font = ImageFont.truetype("segoeui.ttf",p(15))
         self.bold = ImageFont.truetype("seguisb.ttf",p(15))
+        self.small = ImageFont.truetype("seguisb.ttf",p(13.5))
+        self.tiny = ImageFont.truetype("segoeui.ttf",p(11.5))
         self.little = ImageFont.truetype("segoeui.ttf",p(12.5))
         self.large = ImageFont.truetype("seguisb.ttf",p(17.5))
         self.icon_font = icons(p(16)*4)
@@ -283,6 +358,7 @@ class Panel:
         kernel.SetThreadPriority(wt.HANDLE(kernel.GetCurrentThread()),2)
         self.fast = False
         self.loop()
+        self.root.after(1500,self.prepare)
 
     # ---- geometry -------------------------------------------------------------
 
@@ -319,8 +395,10 @@ class Panel:
     def wanted(self,mode):
         """Whether the whole bar is needed now. The rest of the time it stays slim and out of the way."""
         now = time.monotonic()
-        if self.menu_open or self.adding or self.line.get():
+        if self.adding or self.line.get():
             return True
+        if self.menu_open:
+            return not self.slight
         if mode=="idle":
             return self.focused and now-self.typed<12
         voice = self.app.voice
@@ -329,9 +407,33 @@ class Panel:
         return mode=="listening" and now-self.heard_at<4
 
     heard_at = -99.
+    art = None                  # (when, the lights as last drawn)
+
+    def half(self):
+        return LITTLE if self.slight and not self.title and self.page=="menu" else HALF
+
+    def cells(self):
+        """(left, top, width, height) of every choice. The first page has big tiles, the pages behind it have rows."""
+        wide = 2*self.half()
+        if self.title:
+            return [(0,y,wide,tall) for y,tall in self.rows()]
+        out,y,i = [],10,0
+        while i<len(self.items):
+            label = self.items[i].label
+            if self.slight:
+                out.append((8,y-3,wide-16,38))
+                i,y = i+1,y+40
+                continue
+            n,tall = (3,98) if label=="Settings" else (2,46) if label=="Hide" else (1,56 if self.items[i].sub else ROW)
+            each = (wide-20+8)/n
+            out += [(10+each*j,y,each-8,tall) for j in range(min(n,len(self.items)-i))]
+            i,y = i+n,y+tall+8
+        return out
 
     def rows(self):
         """(top, height) of every row. Lower on a long list, higher when it says more."""
+        if not self.title:
+            return [(y,tall) for _,y,_,tall in self.cells()]
         out,y = [],8
         for item in self.items:
             tall = 56 if item.sub else 28 if len(self.items)>10 else ROW
@@ -344,13 +446,13 @@ class Panel:
         if self.page=="ask":
             return self.ask_size()
         top,tall = self.rows()[-1]
-        return top+tall+8
+        return top+tall+(8 if self.title else 10)
 
     def drop_height(self):
         return self.drop.x*self.tall.x
 
     def drop_box(self):
-        left = self.W/2-self.px(HALF)
+        left = self.W/2-self.px(self.wing.x)
         top = round(self.pill_box()[3])
         return left,top,self.W-left,top+self.px(max(0,self.drop_height()))
 
@@ -360,6 +462,9 @@ class Panel:
             if a<=x<=r and b<=y<=d:
                 if self.page=="menu":
                     at = (y-b)/self.scale
+                    if not self.title:
+                        side = (x-a)/self.scale
+                        return next((("item",i) for i,(x1,y1,w,h) in enumerate(self.cells()) if x1-4<=side<x1+w+4 and y1-4<=at<y1+h+4),("sheet",0))
                     return ("item",next((i for i,(top,tall) in enumerate(self.rows()) if at<top+tall),len(self.items)-1))
                 if self.page=="ask":
                     for i,(x1,y1,x2,y2) in enumerate(self.ask_spots()):
@@ -491,9 +596,20 @@ class Panel:
         if self.menu_open:
             self.close_menu()
         else:
+            self.slight = self.out.goal<.5 and not self.line.get()     # Only the list comes. The bar stays as small as it was.
             self.start_page()
             self.menu_open = True
+            self.opened = time.monotonic()
             self.grab()
+
+    def prepare(self,i=0):
+        """Draws the menu's signs ahead of time, one in a quiet moment, so it opens without a hitch."""
+        if i<4*len(self.main) and not self.dead:
+            n = i%len(self.main)
+            size = max(2,round(self.px(40 if n<3 and i>=2*len(self.main) else 28)/2)*2)
+            self.chip(self.main[n].icon,n/max(1,len(self.main)-1),size,i//len(self.main)%2==1)
+            self.words(self.main[n].label,self.small,INK)
+            self.root.after(40,lambda:self.prepare(i+1))
 
     def start_page(self):
         app,main = self.app,self.main
@@ -505,6 +621,8 @@ class Panel:
     def close_menu(self):
         if self.asking:
             return                      # Only an answer takes the question away.
+        if self.menu_open and self.slight:
+            self.typed = -99.           # Nobody was typing, so the bar has no reason to open now.
         self.menu_open = False
         self.record(False)
 
@@ -537,6 +655,7 @@ class Panel:
         items = [Item("Your AI","\ue945",app.connect,"ChatGPT plan" if app.session.ready and app.session.service.id=="chatgpt" else str(name)),
                  Item("Claude and ChatGPT apps","\ue71b",self.others,"On" if app.way_in else "Off"),
                  Item("Voice","\ue720",self.voices,stay=True),
+                 Item("Wake it by voice or clap","\ue767",self.waking,WAKE[got["wake"]][0],stay=True),
                  Item("Ask before","\ue8d7",self.asks,{"matters":"When it matters","every":"Every step","never":"Never"}[got["ask"]],stay=True),
                  Item("Shortcut","\ue765",self.keys,summon.pretty(got["shortcut"]),stay=True),
                  Item("Safety and privacy","\uea18",self.safety),
@@ -549,8 +668,8 @@ class Panel:
             Item("Open with Windows","\ue7e8",self.login,on=shortcut.startup().exists(),stay=True),
             Item(f"Get Zenglide {app.news}","\ue896",self.get_news,"New") if app.news else
             Item("Check for updates","\ue895",self.updating,on=got["updates"],stay=True),
-            Item("Show research in the browser","\ue774",self.watching,on=got["watch"],stay=True),
-            Item("What it remembers","\ue70b",self.remembered,str(len(got["about"])+len(got["private"])+len(habits.lines()) or "Nothing yet")),
+            Item("Do research in my browser","\ue774",self.watching,on=got["watch"],stay=True),
+            Item("What it remembers","\ue70b",self.remembered,str(len(got["about"])+len(got["private"])+len(habits.lines())+len(past.load()["facts"])+len(past.load()["talks"]) or "Nothing yet")),
             Item("Set up again","\ue72c",app.guide)])
 
     def others(self):
@@ -565,16 +684,38 @@ class Panel:
         """Everything about talking and being answered."""
         got = notes.load()
         self.turn_to("Voice",self.settings,[
-            Item("You speak","\ue720",self.languages,dict(notes.LANGUAGES)[got["language"]],stay=True) if self.app.session.ears() else
-            Item("Add a key for voice","\ue710",self.ears,sub="Your AI can't listen by itself"),
+            Item("You speak","\ue720",self.languages,dict(notes.LANGUAGES)[got["language"]],stay=True),
+            Item("It hears you","\ue7f6",lambda:hearing.show(self.app),hearing.now(self.app)),
+            Item("Who it listens to","\ue77b",self.people,"Only you" if who.on() else "Anyone",stay=True),
             Item("Answers out loud","\ue767",self.when_aloud,WHEN[got["aloud"]][0],stay=True),
             Item("Its voice","\ue8d6",self.speakers,SPEAKERS[self.speaker()][0],stay=True)])
+
+    def people(self):
+        def anyone():
+            notes.save(mine=False)
+            self.people()
+        def forget():
+            who.forget()
+            self.people()
+        items = [Item("Anyone","" if who.on() else PICKED,anyone,stay=True,sub="It stops when somebody speaks clearly"),
+                 Item("Only me",PICKED if who.on() else "",self.app.know_me,sub="It stops for your voice and ignores others" if who.known() else "You read three lines, once")]
+        if who.known():
+            items += [Item("Learn my voice again","",lambda:self.app.know_me(True),sub="After a new microphone, or when it misses you"),Item("Forget my voice","",forget,stay=True)]
+        self.turn_to("Who it listens to",self.voices,items)
+
+    def waking(self):
+        now = notes.load()["wake"]
+        def pick(way):
+            self.app.wake_by(way)
+            self.waking()
+        self.turn_to("Wake it by voice or clap",self.settings,[Item(title,PICKED if name==now else "",lambda n=name:pick(n),stay=True,sub=text) for name,(title,text) in WAKE.items()])
 
     def languages(self):
         now = notes.load()["language"]
         def pick(code):
             notes.save(language=code)
             self.app.voice.language = code
+            self.app.voice.check()
             self.languages()
         self.turn_to("You speak",self.voices,[Item(name,PICKED if code==now else "",lambda c=code:pick(c),stay=True) for code,name in notes.LANGUAGES])
 
@@ -586,16 +727,32 @@ class Panel:
         self.turn_to("Answers out loud",self.voices,[Item(title,PICKED if name==now else "",lambda n=name:pick(n),stay=True,sub=text) for name,(title,text) in WHEN.items()])
 
     def speaker(self):
-        """The voice in use. Without a service that can speak, that is the one in Windows."""
-        return notes.load()["voice"] if self.app.session.mouth() else "windows"
+        """The voice in use, which is not always the one that was picked: that one may need a service that isn't there."""
+        got = self.app.mouth()
+        return got[2] if got else "windows"
 
     def speakers(self):
-        now,able = self.speaker(),bool(self.app.session.mouth())
+        now,online = self.speaker(),self.app.session.mouth()
         def pick(name):
             notes.save(voice=name)
             self.speakers()
             aloud.say("Hi, this is how I sound.")
-        items = [Item(title,PICKED if name==now else "",lambda n=name:pick(n),stay=True,sub=text) for name,(title,text) in SPEAKERS.items() if able or name=="windows"]
+        def fetch():
+            lips.get(self.app)
+            self.speakers()
+        items = []
+        for name,(title,text) in SPEAKERS.items():
+            if name in lips.VOICES:
+                if not lips.ready():
+                    if name=="theo" and lips.possible():
+                        items.append(Item("Natural voices, free","",fetch,f"{round(100*lips.fetch.share)}%" if lips.fetch.busy else None,stay=True,sub=f"One download, {lips.SIZE}. They work without internet"))
+                    continue
+            elif name!="windows":
+                if not online:
+                    continue
+                if online[0].id!="openrouter":
+                    text = f"The closest one from {online[0].name}"
+            items.append(Item(title,PICKED if name==now else "",lambda n=name:pick(n),stay=True,sub=text))
         self.turn_to("Its voice",self.voices,items)
 
     def ears(self):
@@ -669,6 +826,7 @@ class Panel:
     def question(self,q):
         """Something is waiting for the user's yes. The bar opens and stays open until there is an answer."""
         self.record(False)
+        self.slight = False
         self.asking = q
         self.page,self.menu_open = "ask",True
         self.drop.x = min(self.drop.x,.5)
@@ -736,7 +894,7 @@ class Panel:
 
     def hide(self):
         self.tuck(True)
-        self.app.overlay.answers.show("I'm still here. "+TOGGLE+" brings me back.")
+        self.app.overlay.answers.show("I'm still here. "+TOGGLE+" brings me back, or a click on my sign next to the clock.")
 
     def pin(self):
         try:
@@ -750,6 +908,7 @@ class Panel:
     def welcome(self):
         """The first minute: what to do, and three things to try with one click."""
         self.show()
+        self.slight = False
         self.turn("",0,self.tries)
         self.menu_open = True
         self.bloom.v += 7
@@ -879,12 +1038,37 @@ class Panel:
         """A running request that still takes more words, or a microphone that is on. Typing works during both."""
         return hasattr(self.app.turn,"hear") or self.listening and self.app.voice.recorder is not None and not self.app.active
 
+    def walk(self,name):
+        """The menu by keyboard: arrows or Tab to move, Enter to choose."""
+        at = self.over[1] if self.over and self.over[0]=="item" else None
+        if name=="Return":
+            if at is not None and at<len(self.items):
+                item = self.items[at]
+                if not item.stay:
+                    self.close_menu()
+                item.act()
+            return
+        cells = self.cells()
+        if at is None or at>=len(cells):
+            self.over = "item",0
+            return
+        x,y,w,h = cells[at]
+        if name in ("Up","Down"):
+            sign = 1 if name=="Down" else -1
+            there = [(abs(b-y),abs(a+c/2-x-w/2),i) for i,(a,b,c,_) in enumerate(cells) if (b-y)*sign>0]
+            self.over = "item",min(there)[2] if there else at
+        else:
+            self.over = "item",(at+(-1 if name=="Left" else 1))%len(cells)
+
     def key(self,event):
         if self.recording and event.widget is self.root:
             self.recorded(event)
             return "break"
         if event.widget is not self.root or self.app.active and not self.open_ended():
             return None
+        if self.menu_open and self.page=="menu" and not self.line.get() and event.keysym in ("Up","Down","Left","Right","Tab","Return"):
+            self.walk(event.keysym)
+            return "break"
         text,i = self.line.get(),self.caret
         lo,hi = sorted((self.caret,self.mark))
         ctrl,shift = bool(event.state&4) and not event.state&0x20000,bool(event.state&1)
@@ -961,7 +1145,7 @@ class Panel:
     def words(self,text,font,color):
         key = "text",text,id(font),color
         if key not in self.cache:
-            if len(self.cache)>160:
+            if len(self.cache)>500:
                 self.cache.clear()
             mask = Image.new("L",(max(1,math.ceil(font.getlength(text))+2),self.px(26)))
             ImageDraw.Draw(mask).text((0,mask.height/2),text,font=font,fill=255,anchor="lm")
@@ -998,7 +1182,7 @@ class Panel:
             return
         if alpha<.99:
             layer = layer.copy()
-            layer.putalpha(layer.getchannel("A").point(lambda v:round(v*alpha)))
+            layer.putalpha(layer.getchannel("A").point(dim(round(alpha*100)/100)))
         x,y = round(x),round(y)
         a,b = max(0,-x),max(0,-y)
         r,d = min(layer.width,canvas.width-x),min(layer.height,canvas.height-y)
@@ -1015,6 +1199,11 @@ class Panel:
         if not self.drag:
             self.out.goal = float(self.wanted(mode))        # Never while a finger is down: nothing may slide away from under it.
         big = self.out.goal>.5
+        if big and self.menu_open:
+            self.slight = False             # Typing or talking brought the whole bar, and the menu with it.
+        self.wing.goal = float(self.half())
+        if self.drop.x<.02 or not self.lively:
+            self.wing.snap(self.wing.goal)
         held = self.drag and self.drag[2] and self.drag[2][0]!="pill"
         if self.pointer:
             self.over = self.hit(*self.pointer)
@@ -1044,15 +1233,15 @@ class Panel:
             self.slide.snap(0)
         on = self.menu_open and self.over and self.over[0]=="item" and self.over[1]<len(self.items)
         if on:
-            top,tall = self.rows()[self.over[1]]
-            if not self.row_on.goal:
-                self.row.snap(top)
-                self.row_h.snap(tall)
-            self.row.goal,self.row_h.goal = float(top),float(tall)
+            place = self.cells()[self.over[1]]
+            for spring,v in zip((self.col,self.row,self.col_w,self.row_h),place):
+                if not self.row_on.goal:
+                    spring.snap(v)
+                spring.goal = float(v)
         self.row_on.goal = float(bool(on))
         self.squash.goal = float(bool(self.drag and self.drag[2] and self.drag[2][0]=="item"))
         if not (self.drag and self.drag[3]):
-            self.x.goal = self.rest(self.anchor,self.width.x)
+            self.x.goal = self.rest(self.anchor,max(self.width.x,2*self.wing.goal*self.menu_open))
             # The pill edge must not lag behind its own width near a dock.
             if self.anchor!=1 and abs(self.x.goal-self.x.x)<self.px(12):
                 self.x.snap(self.x.goal)
@@ -1071,7 +1260,7 @@ class Panel:
         if self.tucked and self.y.x<-100 and not self.listening:
             return False,False              # Out of sight, so nothing to paint.
         self.targets(mode)
-        springs = [self.width,self.x,self.y,self.drop,self.tall,self.slide,self.squash,*self.knobs.values(),self.row,self.row_h,self.row_on,self.bloom,self.pick,self.out,self.nest,
+        springs = [self.width,self.x,self.y,self.wing,self.drop,self.tall,self.slide,self.squash,*self.knobs.values(),self.row,self.row_h,self.col,self.col_w,self.row_on,self.bloom,self.pick,self.out,self.nest,
                    self.hearing,self.away,
                    *[s for b in self.buttons.values() for s in b.springs]]
         self.hearing.goal = float(self.listening or aloud.speaking.is_set())
@@ -1091,15 +1280,15 @@ class Panel:
             nudge = p(7)*math.sin(t*math.pi*5)*(1-t)
         pad = p(PAD)
         open_ = max(0,min(1,self.drop.x*2.2))
-        wide = round(right-left+max(0,p(2*HALF)-(right-left))*open_*(2-open_))
+        wide = round(right-left+max(0,p(2*self.wing.x)-(right-left))*open_*(2-open_))
         low = round(bottom if self.drop.x<=.01 else max(bottom,deep))
         out = self.out.x
         shape = wide//2*2,round(top-16*self.scale*max(0,1-out*1.3)),low,round(wide*max(0,1-out/.62)**1.6/2)*2
         if shape!=self.shape:
             wide,high,low,neck = self.shape = shape
             room = wide+2*pad+2*p(2*REACH)
-            self.body = liquid(room,low+pad,((room-wide)/2,high,(room+wide)/2,low),self.way(15,23 if low-high<p(50) else 20)*self.scale,p(REACH),neck,pad)
-        self.stamp(canvas,self.body,self.W/2-self.body.width/2+nudge,0)
+            self.body = liquid(room,low+pad,((room-wide)/2,high,(room+wide)/2,low),(20 if low-high>=p(50) else self.way(15,23))*self.scale,p(REACH),neck,pad)
+        canvas.paste(self.body,(round(self.W/2-self.body.width/2+nudge),0))        # Nothing is under it yet, so it needs no mixing.
         self.glow_edge(canvas,shape[0],low,nudge)
         if self.drop.x>.01:
             self.draw_drop(canvas)
@@ -1157,7 +1346,7 @@ class Panel:
         else:
             at = self.scroll = 0
             self.stamp(box,self.words(self.hint(),self.font,"#8f9bb3"),0,0)
-        if self.focused:
+        if self.focused and self.out.x>.3:
             age = time.monotonic()-self.typed
             glow = 1 if age<.5 else .5+.5*math.cos((age-.5)*math.pi*1.8)
             caret = Image.new("RGBA",(max(1,self.px(1.6)),self.px(19)),"#b9c4dc")
@@ -1341,7 +1530,10 @@ class Panel:
             return hard*math.exp(-since*3.2-far/26)*math.cos(since*15-math.hypot(far,3)*.24)*min(1,since*14)
         art = None
         if self.ring.always or grown>.02 or self.loud>.01 or since<1.5:
-            art = self.ring.live(self.phase,lambda age:self.past[min(89,int(age))]*min(1,grown),kick)
+            # The lights drift slowly. Half as often is as smooth to the eye, and leaves the time to what is moving.
+            if self.art is None or now-self.art[0]>.028:
+                self.art = now,self.ring.live(self.phase,lambda age:self.past[min(89,int(age))]*min(1,grown),kick)
+            art = self.art[1]
         if art is None:
             art = self.circle(int(self.phase*TURN)%TURN)
         n = max(2,round(art.width*size/2)*2)
@@ -1405,6 +1597,15 @@ class Panel:
             return
         open_ = max(0,min(1,self.drop.x))*max(0,1-abs(self.slide.x))
         n = len(self.items)
+        # The lights spill out of the bar as it opens and then hang there quietly.
+        now = time.monotonic()
+        tall = min(round(d-b),p(150))
+        if tall>4:
+            level = (.15+.4*math.exp(-(now-self.opened)*1.7))*alpha if self.lively else .15*alpha
+            self.stamp(canvas,self.veil.frame(round(r-a)-2,tall,now/70%1,level),a+1,b)
+        if not self.title:
+            self.draw_tiles(canvas,a,b,d,open_,alpha)
+            return
         on = next((i for i,x in enumerate(self.items) if x.icon==PICKED),None)
         if on is not None:
             tall = self.rows()[on][1]
@@ -1451,9 +1652,69 @@ class Panel:
             if sub:
                 self.stamp(canvas,self.words(self.fit(sub,self.little,right-left),self.little,"#a3adc2"),left,y-p(3),show)
 
+    def draw_tiles(self,canvas,a,b,d,open_,alpha):
+        p,n = self.px,len(self.items)
+        x0 = a+p(self.slide.x*26)
+        places = self.cells()
+        for i,(item,(x,y,w,h)) in enumerate(zip(self.items,places)):
+            t = max(0,min(1,open_*(1+.11*n)-.11*i))     # one after the other, each growing into its place
+            grow = .86+.14*t*(2-t)
+            hot = max(0,1-abs(self.row.x-y)/h-abs(self.col.x-x)/w)*max(0,min(1,self.row_on.x))
+            grow *= 1-.03*self.squash.x*hot
+            wide,high = max(8,round(p(w)*grow)),max(8,round(p(h)*grow))
+            mx,my = x0+p(x+w/2),b+p(y+h/2+(1-t)*10)
+            if my+high/2>d:
+                break
+            show = t*alpha
+            if not self.slight:
+                self.stamp(canvas,self.tile(p(w),p(h),wide,high),mx-wide/2,my-high/2,show)
+            if hot>.02:
+                self.stamp(canvas,self.tile(p(w),p(h),wide,high,True),mx-wide/2,my-high/2,show*hot)
+            tint = i/max(1,n-1)
+            big = h>80
+            size = max(2,round(p(40 if big else 28)*grow*(1+.05*hot)/2)*2)
+            if big:
+                cx,cy = mx,my-p(13)
+            else:
+                cx,cy = mx-wide/2+p(25),my
+            self.stamp(canvas,self.chip(item.icon,tint,size,False),cx-size/2,cy-size/2,show*(1-hot))
+            self.stamp(canvas,self.chip(item.icon,tint,size,True),cx-size/2,cy-size/2,show*hot)
+            if item.value=="New":
+                layer = self.badge("New")
+                self.stamp(canvas,layer,mx+wide/2-layer.width-p(7),my-high/2+p(7),show)
+            if big:
+                layer = self.words(self.fit(item.label,self.small,wide-p(10)),self.small,INK)
+                self.stamp(canvas,layer,mx-layer.width/2,my+p(19),show)
+                continue
+            left,right = cx+p(23),mx+wide/2-p(12)
+            if item.value and item.value!="New":
+                layer = self.words(item.value,self.tiny,"#a3adc2")
+                if left+self.small.getlength(item.label)+p(8)+layer.width<right:
+                    right -= layer.width
+                    self.stamp(canvas,layer,right,my-layer.height/2,show)
+                    right -= p(8)
+            sub = item.sub and not self.slight
+            self.stamp(canvas,self.words(self.fit(item.label,self.small,right-left),self.small,INK),left,my-p(21 if sub else 12),show)
+            if sub:
+                self.stamp(canvas,self.words(self.fit(item.sub,self.little,right-left),self.little,"#a3adc2"),left,my-p(1),show)
+
+    def tile(self,w,h,wide,high,hot=False):
+        """A pane of glass. The one under the mouse has the lights running along its edge."""
+        key = "tile",w,h,hot
+        if key not in self.cache:
+            if hot:
+                self.cache[key] = mark.chosen(w,h,self.px(14),max(1,round(1.3*self.scale)),(44,52,68),215)
+            else:
+                k = 4
+                pane = Image.new("RGBA",(w*k,h*k),(222,232,255,0))
+                ImageDraw.Draw(pane).rounded_rectangle((0,0,w*k-1,h*k-1),self.px(14)*k,fill=(222,232,255,17),outline=(222,232,255,34),width=k)
+                self.cache[key] = pane.resize((w,h),Image.Resampling.LANCZOS)
+        art = self.cache[key]
+        return art if (wide,high)==art.size else art.resize((wide,high),Image.Resampling.BILINEAR)
+
     def leads(self,label):
         """Whether pressing it opens another page here."""
-        return label in ("Settings","What you can say","Voice","Ask before","Shortcut","More","You speak","Answers out loud","Its voice")
+        return label in ("Settings","What you can say","Voice","Ask before","Shortcut","More","You speak","Answers out loud","Its voice","Who it listens to","Wake it by voice or clap")
 
     def fit(self,text,font,wide):
         """Never over the edge, in any language or with any key's name."""

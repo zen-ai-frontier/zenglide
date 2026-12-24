@@ -29,6 +29,8 @@ class Box:
     def played(self):
         return min(self.written,int((time.monotonic()-self.began)*aloud.RATE*100)) if self.began else 0
     def loud(self): return .5
+    def near(self): return -15.
+    def pause(self,on): pass
     def close(self): pass
 
 
@@ -105,6 +107,84 @@ class Speaking(unittest.TestCase):
         aloud.hush()
         self.assertFalse(aloud.speaking.is_set())
         self.assertIsNone(aloud.spot())
+
+    def test_the_whole_paragraph_is_never_read_again(self):
+        """What a user heard: every new sentence came with all the earlier ones, and those were read out again."""
+        parts = ["I'm opening your subscriptions.","Now I'm on the billing page.","Your plan is cancelled and stays on until the third."]
+        for n in range(1,4):
+            whole = " ".join(parts[:n])
+            aloud.grow(whole,True,len(whole)-len(parts[n-1]),(7,n))
+            self.done()
+        self.assertEqual(self.line.asked,parts)
+        self.line.asked.clear()
+        text = "x"*1500+" The last sentence of a long day, which is new."        # the start of it has been cut away to fit
+        aloud.grow(text,True,1501,(7,4))
+        self.done()
+        self.assertEqual(self.line.asked,["The last sentence of a long day, which is new."])
+
+    def test_a_finished_answer_that_gets_longer(self):
+        aloud.grow("One sentence that is long enough to be said.",True)
+        self.done()
+        aloud.grow("One sentence that is long enough to be said. And another one that was added.",True)
+        self.done()
+        self.assertEqual(self.line.asked,["One sentence that is long enough to be said.","And another one that was added."])
+
+    def test_a_statement_with_a_letter_changed_goes_on_where_it_was(self):
+        aloud.grow("The first sentence is finished here. The sec",False,0,(1,1))
+        time.sleep(.1)
+        aloud.grow("“The first sentence is finished here. The second one ends it.",True,0,(1,1))
+        self.done()
+        self.assertEqual(self.line.asked,["The first sentence is finished here.","The second one ends it."])
+
+    def test_results_are_heard_and_old_news_is_dropped(self):
+        slow = Line()
+        def sound(text,voice,heard):
+            slow.asked.append(text)
+            time.sleep(.15)
+            heard(b"\1\0"*aloud.RATE)
+        slow.sound = sound
+        aloud.wire = slow
+        texts = ["The cheapest flight is two hundred dollars.","I'm opening the airline's page now.","It is open for you."]
+        for n in range(3):
+            whole = " ".join(texts[:n+1])
+            aloud.grow(whole,True,len(whole)-len(texts[n]),(1,n+1))
+        self.done()
+        self.assertEqual(slow.asked,[texts[0],texts[2]])
+
+    def test_paused_and_carried_on(self):
+        class Slow(Box):
+            stops = []
+            lost,since = 0.,None
+            def pause(self,on):
+                self.stops.append(on)
+                if on: self.since = time.monotonic()
+                else: self.lost,self.since = self.lost+time.monotonic()-self.since,None
+            def played(self): return min(self.written,int(((self.since or time.monotonic())-self.began-self.lost)*aloud.RATE)) if self.began else 0
+        with patch.object(aloud,"Speaker",Slow):
+            aloud.grow("One two three four five six seven eight nine ten eleven twelve thirteen fourteen.",True,0,(1,1))
+            time.sleep(.1)
+            aloud.pause()
+            time.sleep(.1)
+            self.assertEqual(aloud.level(),0)
+            aloud.resume()
+            time.sleep(.1)
+            self.assertEqual(Slow.stops,[True,False])
+            aloud.pause()
+            key,heard,rest = aloud.interrupt()
+        self.assertEqual(key,(1,1))
+        self.assertTrue(heard.startswith("One two") and rest.endswith("fourteen."),(heard,rest))
+        self.assertEqual((heard+" "+rest).split(),"One two three four five six seven eight nine ten eleven twelve thirteen fourteen.".split())
+        self.assertFalse(aloud.speaking.is_set() or aloud.holding.is_set())
+        aloud.grow("One two three four five six seven eight nine ten eleven twelve thirteen fourteen. And more of it now.",True,0,(1,1))
+        self.assertFalse(aloud.speaking.is_set(),"what was cut off stays cut off")
+
+    def test_a_first_word_and_then_the_answer(self):
+        self.assertTrue(aloud.lead("Sure."))
+        self.assertFalse(aloud.lead("On it."),"one is enough")
+        aloud.grow("It is open for you now, on the left.",True,0,(3,1))
+        self.done()
+        self.assertEqual(self.line.asked,["Sure.","It is open for you now, on the left."])
+        self.assertFalse(aloud.lead(""))
 
     def test_what_is_said(self):
         self.assertEqual(aloud.clean("See **this**: https://www.example.com/a/b?c=1 now"),"See this : example.com now")

@@ -16,6 +16,9 @@ import tkinter as tk
 import urllib.parse
 from PIL import Image,ImageDraw,ImageTk
 import brain
+import hearing
+import lips
+import local
 import door
 import notes
 import plan
@@ -118,7 +121,7 @@ class Session:
         """(service, key holder) for something the AI in use may not be able to do. Only ever a service the user set up."""
         if self.ready and can(self.service):
             return self.service,self._authorize
-        for name in ("openrouter","openai","google","anthropic","chatgpt"):
+        for name in ("openrouter","openai","google","xai","anthropic","chatgpt"):
             if not can(brain.ALL[name]) or self.ready and name==self.service.id:
                 continue
             key = self.secret(name) if name=="openrouter" or name in notes.load()["known"] else None
@@ -127,9 +130,15 @@ class Session:
                 return service,lambda headers:service.headers(key,headers)
         return None
 
-    def ears(self):
-        """Who turns speech into words."""
+    def hosts(self):
+        """Who can turn speech into words online."""
         return self.helper(lambda service:bool(service.speech))
+
+    def ears(self):
+        """Who turns speech into words: this PC when the user chose that, otherwise a service that can."""
+        if local.own():
+            return local.HERE,lambda headers:None
+        return self.hosts() or ((local.HERE,lambda headers:None) if local.own(only=True) else None)
 
     def mouth(self):
         """Who can say things out loud with a natural voice."""
@@ -336,14 +345,15 @@ class Account(Card):
         before = "You connected this before. Press to use it again"
         for i,(name,label,text,act,sign) in enumerate((
                 ("plan","Continue with ChatGPT",before if "chatgpt" in kept else "Uses the ChatGPT plan you already pay for",self.plan,"\ue8bd"),
-                ("apps","Use my Claude plan","Claude does the thinking, from its own app",self.apps,"\ue71b"),
+                ("claude","Use my Claude plan",before if "anthropic" in kept else "Max, Ultra and Team pay for it every month",self.claude,"\ue71b"),
                 ("in","Sign in with OpenRouter",before if "openrouter" in kept else "One account that has every AI. Pay for what you use",self.browser,"\ue774"),
                 ("key","Use my own key","Claude, OpenAI, Gemini, Grok, DeepSeek or OpenRouter",self.paste,"\ue8d7"))):
-            if name=="plan" and "chatgpt" in kept or name=="in" and "openrouter" in kept:
-                act = lambda n="chatgpt" if name=="plan" else "openrouter":self.again(n)
+            whose = {"plan":"chatgpt","claude":"anthropic","in":"openrouter"}.get(name)
+            if whose in kept:
+                act = lambda n=whose:self.again(n)
             self.option(name,label,text,y,act,icon=sign,tint=i/3)
             y += 60
-        extra = [x for x in kept if x not in ("chatgpt","openrouter")][:1]
+        extra = [x for x in kept if x not in ("chatgpt","openrouter","anthropic")][:1]
         for x in extra:
             self.link("use0",f"Go back to {brain.ALL[x].name if x!='own' else 'your server'}",492,lambda:self.again(x),70)
         self.link("server","Use my own server",492,self.server,300 if extra else None)
@@ -375,7 +385,16 @@ class Account(Card):
         self.page("You're using your ChatGPT plan","What Zenglide does counts towards the limits of your plan,\nnot towards a bill from Zenglide. See or limit it in ChatGPT.","ai")
         self.button("go","Got it",110,300,300,self.after_ai,main=True,h=46)
         self.button("usage","Manage usage",110,360,300,lambda:browse(brain.ChatGPT.money))
-        self.text("This is a preview by OpenAI, so it can change. ChatGPT plans don't turn speech into words for other apps, so voice needs a key of its own.",56,430,12.5,FAINT,center=True)
+        self.text("This is a preview by OpenAI, so it can change. ChatGPT plans don't listen or speak for other apps, so Zenglide can do that itself, free, on your PC.",56,430,12.5,FAINT,center=True)
+
+    def claude(self):
+        """Anthropic doesn't let other apps sign in with a plan, but the bigger plans come with money for a key, and a key can do everything."""
+        self.page("Use your Claude plan","Max, Ultra and Team plans include money for a key.\nWith that key you talk to Zenglide like any other AI.","ai")
+        self.option("one","1.  Switch the money on","Opens Claude. Under API credits, press Link organization",268,lambda:browse(brain.Claude.plan))
+        self.option("two","2.  Make a key","Opens Claude's page for keys. Copy the new key",330,lambda:browse(brain.Claude.keys))
+        self.button("go","3.  Paste the key",70,402,380,self.paste,main=True,h=46)
+        self.link("apps","Or give Zenglide's hands to the Claude app",464,self.apps)
+        self.bottom(self.home,"A Pro plan has no money for keys in it. You would pay for the key apart.")
 
     def apps(self,wrong=None):
         """The other way round: the Claude or ChatGPT app thinks, and Zenglide is its hands."""
@@ -571,10 +590,47 @@ class Account(Card):
 
     def after_ai(self):
         self.app.rewire()
+        service = self.app.session.service
+        if service.speech and service.mouth and service.looks:
+            self.go_on()
+        else:
+            self.covers()
+
+    def go_on(self):
         if self.guide:
-            self.voice()
+            self.hearing()
         else:
             self.finish()
+
+    def covers(self):
+        """What this AI can't do is done some other way, and that is said right here, so nobody finds out later."""
+        session,name = self.app.session,self.app.session.service.name
+        name = name[0].upper()+name[1:]
+        def who(got,own,here,none):
+            """In plain words who does a thing, and whether it still has to be fetched."""
+            if got:
+                return (name if got[0] is session.service else "This PC, free" if got[0].id=="here" else f"{got[0].name}, with your other key"),False
+            return (here,True) if own else (none,False)
+        hears,one = who(session.ears(),not hearing.missing(),f"This PC, free. One download, {hearing.SIZE}","Needs a second key, or you type")
+        speaks,two = who(self.app.mouth(),lips.possible(),f"This PC, free. One download, {lips.SIZE}","The voice in Windows")
+        looks,_ = who(session.looker(),False,"","Your own browser")
+        self.page("Almost everything works" if hears.startswith("Needs") else "Everything works",f"What {name[0].lower()+name[1:] if name.startswith('Your') else name} can't do, Zenglide does another way.","ai")
+        for i,(what,by) in enumerate((("Thinks",name),("Hears you",hears),("Speaks",speaks),("Looks things up",looks))):
+            self.text(what,84,262+i*32,14,SOFT)
+            self.text(by,214,262+i*32,14,INK,wide=250)
+        def fetch():
+            if one:
+                hearing.pick(self.app,"own")
+            if two:
+                lips.get(self.app)
+            self.voice() if self.guide else self.finish()
+        if one or two:
+            self.button("go","Get hearing and a voice, free" if one and two else "Get hearing, free" if one else "Get a natural voice, free",110,406,300,fetch,main=True,h=46)
+            self.link("next","Not now",466,self.go_on)
+            self.text("You can carry on while it downloads.",48,496,12.5,FAINT,center=True)
+        else:
+            self.button("go","Continue",110,420,300,self.go_on,main=True,h=46)
+        self.bottom(self.home)
 
     def finish(self):
         self.close()
@@ -591,7 +647,7 @@ class Account(Card):
         elif service.money:
             self.button("add","Manage usage" if service.id=="chatgpt" else "See what I spend",110,376,300,lambda:browse(service.money))
         self.button("out","Sign out",110,426,300,self.leave)
-        self.text(f"Your voice is turned into words by {ears[0].name}." if ears else f"{service.name[0].upper()+service.name[1:]} can't turn speech into words. Add a key for that under Settings, Voice.",
+        self.text(f"Your voice is turned into words by {ears[0].name}." if ears else f"{service.name[0].upper()+service.name[1:]} can't listen by itself. Choose who does under Settings, Voice.",
                   48,486,12.5,FAINT,center=True)
         if service.id!="openrouter":
             self.text(f"Quick work: {service.quick_model}"+(f"\nTalking and hard steps: {service.careful_model}" if service.careful_model!=service.quick_model else ""),
@@ -616,8 +672,25 @@ class Account(Card):
 
     # ---- the voice -------------------------------------------------------------------
 
+    def hearing(self):
+        """Free here or online. Asked when there is something to choose."""
+        if hearing.missing():
+            self.voice()
+            return
+        def draw():
+            if not self.alive:
+                return
+            self.leaf = None
+            self.page("How should it hear you?","","voice")
+            hearing.rows(self,self.app,222,draw,lambda:self.paste(voice=True))
+            chosen = notes.load()["ears"] or self.app.session.ears()
+            self.button("next","Continue" if chosen else "I'll type for now",110,452,300,self.voice if chosen else self.asking,main=True,h=46)
+            self.text("You can change this any time under Settings, Voice.",48,508,12.5,FAINT,center=True)
+            self.bottom(self.home)
+        draw()
+
     def voice(self):
-        ears = self.app.session.ears()
+        ears = self.app.session.ears() or notes.load()["ears"]=="own" and not hearing.missing()     # still on its way
         if not ears:
             self.page("Talk to it",f"{self.app.session.service.name[0].upper()+self.app.session.service.name[1:]} can't turn speech into words.\nAdd a second key for that, or type instead.","voice")
             self.button("ears","Add a key for voice",110,290,300,lambda:self.paste(voice=True),main=True,h=46)
@@ -625,11 +698,18 @@ class Account(Card):
             self.bottom(self.home)
             return
         self.page("Talk to it","Check that it can hear you. This test stays on your PC.","voice")
-        self.button("try","Test my microphone",110,262,300,self.hear,h=46)
+        self.button("try","Test my microphone",110,254,300,self.hear,h=46)
         spoken = dict(notes.LANGUAGES)[notes.load()["language"]]
+        if lips.possible() and not self.app.session.mouth():
+            def get():
+                if not lips.ready():
+                    lips.get(self.app)
+                    self.voice()
+            self.option("natural","Answer in a natural voice","Ready. Free, on this PC" if lips.ready() else "Getting it. You can carry on" if lips.fetch.busy else f"Free, on this PC. One download, {lips.SIZE}",
+                        312,get,on=lips.ready() or lips.fetch.busy)
         self.option("language","I speak "+(spoken if notes.load()["language"] else "more than one language"),"Press to change",372,self.languages)
         self.button("next","Continue",110,452,300,self.asking,main=True,h=46)
-        self.bottom(self.home)
+        self.bottom(self.home if hearing.missing() else self.hearing)
 
     def hear(self):
         """Shows how loud it is. The sound goes nowhere."""

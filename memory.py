@@ -3,15 +3,16 @@ import tkinter as tk
 from card import FIELD,FAINT,INK,LINE,SOFT,Card
 import habits
 import notes
+import past
 
 
-def show(app,learned=False):
+def show(app,learned=False,talks=False):
     old = getattr(app,"kept",None)
     if old and old.alive:
         old.close()
     card = app.kept = Card(app.root,"Zenglide · What it remembers",520,540)
     card.boxes = []
-    (noticed if learned else told)(card)
+    (before if talks else noticed if learned else told)(card)
     card.open()
     if card.boxes:
         card.boxes[0][1].focus_set()
@@ -22,8 +23,9 @@ def pages(card,on):
     keep(card)
     card.clear()
     card.text("What it remembers",28,18,17,INK,True)
-    card.button("told","You told it",28,58,226,lambda:told(card),h=38,on=on==0)
-    card.button("noticed","It noticed",266,58,226,lambda:noticed(card),h=38,on=on==1)
+    card.button("told","You told it",28,58,148,lambda:told(card),h=38,on=on==0)
+    card.button("noticed","It noticed",186,58,148,lambda:noticed(card),h=38,on=on==1)
+    card.button("before","Before",344,58,148,lambda:before(card),h=38,on=on==2)
 
 
 def keep(card):
@@ -69,3 +71,35 @@ def noticed(card):
         card.link(f"drop{i}","Forget",y+6,lambda k=key:drop(k),x=440)
     if rows:
         card.link("all","Forget all of this",492,lambda:drop(None))
+
+
+def before(card):
+    """What it knows from earlier conversations."""
+    pages(card,2)
+    got = past.load()
+    on = got["on"]
+    def turn():
+        past.switch(not on)
+        before(card)
+    card.option("recall","Remember our conversations","Also after a restart. Locked on this PC. Your AI only gets the lines that fit",112,turn,on=on,box=True,x=28,w=464)
+    facts,talks = got["facts"][-3:],got["talks"][-3:]
+    def drop(one):
+        past.forget(lambda x:x is one)
+        before(card)
+    y = 182
+    for i,(title,rows,words) in enumerate((("About you",facts,lambda x:x["text"][:1].upper()+x["text"][1:]),("Lately",talks,lambda x:x["asked"][:1].upper()+x["asked"][1:]))):
+        if not rows:
+            continue
+        card.text(title,34,y+2,12.5,FAINT)
+        y += 24
+        for j,one in enumerate(reversed(rows)):
+            text = words(one)
+            card.text(text if len(text)<50 else text[:48].rstrip()+"…",34,y+4,14,INK if on else FAINT)
+            card.link(f"gone{i}{j}","Forget",y+4,lambda o=one:drop(o),x=440)
+            y += 34
+        y += 10
+    if not facts and not talks:
+        card.text("Nothing yet. What you talk about and what you say about\nyourself is kept here." if on else "It forgets everything when it closes.",28,204,13.5,SOFT)
+    else:
+        more = len(got["facts"])+len(got["talks"])
+        card.link("all",f"Forget all {more}" if more>1 else "Forget this",492,lambda:(past.forget(),before(card)))

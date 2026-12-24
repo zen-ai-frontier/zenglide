@@ -44,13 +44,18 @@ class Pretend:
                 if raw is None:
                     return self.give(200,json.dumps({"data":[{"id":x} for x in mine.names]}).encode())
                 stream = isinstance(body,dict) and body.get("stream")
+                if "interactions" in self.path:
+                    part = lambda x:"event: step.delta\ndata: "+json.dumps({"delta":x})+"\n\n"
+                    return self.give(200,(part({"type":"text","text":"no"})+part({"type":"audio","data":"AQACAA=="})+part({"type":"audio","data":"AwAEAA=="})+"data: [DONE]\n\n").encode())
+                if self.path.endswith(("/tts","/audio/speech")):
+                    return self.give(200,b"\1\0\2\0\3\0\4\0")
                 claude = self.path=="/v1/messages"
                 if stream:
                     parts = ['{"do":"say","text":"hi"}\n','{"do":"done"}']
                     lines = [{"type":"content_block_delta","delta":{"type":"text_delta","text":t}} if claude else {"choices":[{"delta":{"content":t}}]} for t in parts]
                     text = "".join(("event: x\n" if claude else "")+"data: "+json.dumps(x)+"\n\n" for x in lines)+("" if claude else 'data: {"choices":[],"usage":{"total_tokens":3}}\n\ndata: [DONE]\n\n')
                     return self.give(200,text.encode())
-                if "transcriptions" in self.path:
+                if "transcriptions" in self.path or self.path.endswith("/stt"):
                     return self.give(200,b'{"text":"open notepad"}')
                 if "responses" in self.path:
                     return self.give(200,json.dumps({"output":[{"type":"web_search_call"},{"type":"message","content":[{"text":"Tea is old","annotations":[{"url":"https://a.b","title":"A"}]}]}]}).encode())
@@ -119,6 +124,15 @@ class Services(unittest.TestCase):
                         self.assertIn(b'filename="speech.wav"',sent[2])
                         self.assertIn(b"RIFF",sent[2])
                         self.assertIn(b"\r\nfr\r\n",sent[2])
+                    if kind is B.Grok:
+                        self.assertTrue(sent[2].index(b'name="model"')<sent[2].index(b'name="file"'),"the sound has to come last")
+                        self.assertNotIn(b"response_format",sent[2])
+                if service.mouth:
+                    for voice in ("daniel","sarah","something else"):
+                        got = []
+                        W.Wire(hold,service=service).sound("Hello there",voice,got.append)
+                        self.assertEqual(b"".join(got),b"\1\0\2\0\3\0\4\0")
+                        self.assertIn("Hello there",json.dumps(self.there.asked[-1][2]))
                 if service.looks and kind is not B.OpenRouter:
                     self.assertEqual(R.ask((service,hold),"tea?",[]),"Tea is old\nSources: [1] A https://a.b")
         with self.assertRaisesRegex(RuntimeError,"cannot look things up"):
@@ -489,7 +503,8 @@ class Settings(Kept):
         self.pump(.45)
         i = next(i for i,x in enumerate(p.items) if x[0]==name)
         a,b,r,d = p.drop_box()
-        x,y = round((a+r)/2),round(b+p.px(sum(p.rows()[i])-p.rows()[i][1]/2))
+        left,top,wide,tall = p.cells()[i]
+        x,y = round(a+p.px(left+wide/2)),round(b+p.px(top+tall/2))
         self.assertLess(y,p.H-p.px(20),"every row is on the surface")
         for kind in ("<ButtonPress-1>","<ButtonRelease-1>"):
             self.root.event_generate(kind,x=x,y=y,rootx=x+self.root.winfo_x(),rooty=y+self.root.winfo_y())
@@ -507,7 +522,7 @@ class Settings(Kept):
         self.assertEqual(N.load()["ask"],"every")
         self.row("Ask before")
         self.row("Voice")
-        with patch.object(self.app.session,"ears",return_value=True):
+        with patch.object(self.app.session,"ears",return_value=(B.OpenRouter(),None)):
             p.voices()
             self.row("You speak")
             self.row("Japanese")

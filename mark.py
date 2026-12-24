@@ -130,7 +130,8 @@ class Aurora(Design):
         ramp = Image.new("RGB",(1,62))
         for y in range(62):
             ramp.putpixel((0,y),blend(min(1,max(0,(47-y)/34))))
-        self.tint = ramp.resize(size,Image.Resampling.BICUBIC)
+        self.tint = ramp.resize(size,Image.Resampling.BICUBIC).convert("RGBA")
+        self.heat = [min(255,round(max(0,v-120)*1.1)) for v in range(256)]
         # One ray for each height: a crisp foot, then fading upwards.
         self.rays = []
         for tall in range(1,42*self.FINE):
@@ -163,15 +164,53 @@ class Aurora(Design):
             veil = Image.frombytes("L",(long,62),b"".join(rows)).transpose(Image.Transpose.TRANSPOSE)
             veil = veil.resize(size,Image.Resampling.BILINEAR,reducing_gap=1.5)
             veil = ImageChops.multiply(veil,Image.frombytes("L",(62,1),bytes(strong)).resize(size,Image.Resampling.BICUBIC))
-            sheet = self.tint.convert("RGBA")
+            sheet = self.tint.copy()
             sheet.putalpha(ImageChops.multiply(veil,self.inside))
             out = Image.alpha_composite(out,sheet)
             if not back:
                 # The foot of the front curtain glows.
                 hot = Image.new("RGBA",size,(232,255,246,0))
-                hot.putalpha(ImageChops.multiply(veil.point(lambda v:max(0,v-120)*1.1),self.inside))
+                hot.putalpha(ImageChops.multiply(veil.point(self.heat),self.inside))
                 out = Image.alpha_composite(out,hot)
         return Image.alpha_composite(out,self.edge).resize((self.n,self.n),Image.Resampling.BOX)
+
+
+class Veil:
+    """Northern lights that hang from the bar into the open menu. Two curtains drift past each other, slowly."""
+    LONG,TALL = 160,28
+    def __init__(self):
+        self.curtains = []
+        for k in range(2):
+            im = Image.new("L",(self.LONG,self.TALL))
+            for x in range(self.LONG):
+                a = math.tau*x/self.LONG                    # joins up with itself, so it can drift for ever
+                fold = .5+.5*math.sin(5*a+k*2+1.6*math.sin(2*a+k))
+                fine = .82+.18*math.sin(23*a+3*math.sin(3*a))
+                tall = self.TALL*(.42+.5*fold)
+                for y in range(self.TALL):
+                    im.putpixel((x,y),round(255*min(1,(y+.3)/5)*max(0,1-y/tall)**1.3*(.35+.65*fold)*fine))
+            twice = Image.new("L",(2*self.LONG,self.TALL))
+            twice.paste(im,(0,0))
+            twice.paste(im,(self.LONG,0))
+            self.curtains.append(twice)
+        self.sizes = {}
+
+    def frame(self,w,h,turn,level):
+        """w by h of light, brightest at the top."""
+        if w not in self.sizes:
+            colors = Image.new("RGB",(64,1))
+            colors.putdata([blend(i/63) for i in range(64)])
+            sides = Image.new("L",(64,1))
+            sides.putdata([round(255*min(1,min(i,63-i)/5)) for i in range(64)])
+            self.sizes = {w:(colors.resize((w,1),Image.Resampling.BICUBIC),sides.resize((self.LONG//2,1),Image.Resampling.BILINEAR))}
+        colors,sides = self.sizes[w]
+        half = self.LONG//2
+        a,b = [im.resize((w//3,max(2,h//3)),Image.Resampling.BICUBIC,box=(at,0,at+half,self.TALL))         # any fraction of a step, so it never jumps
+               for im,at in zip(self.curtains,(turn%1*self.LONG,(1-turn%1)*self.LONG))]
+        light = ImageChops.multiply(ImageChops.screen(a,b),sides.resize(a.size)).point(lambda v:round(v*level))
+        out = colors.resize((w,h)).convert("RGBA")
+        out.putalpha(light.resize((w,h),Image.Resampling.BICUBIC))
+        return out
 
 
 class Rim:

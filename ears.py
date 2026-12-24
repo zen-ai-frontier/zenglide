@@ -127,7 +127,7 @@ class Phrases:
 GHOSTS = re.compile(r"(?:(?:thank you|thanks)(?: (?:so|very) much)?(?: for (?:watching|listening|your (?:time|attention)))?|you|bye(?: bye)?|"
                     r"(?:please )?(?:like and )?subscribe.*|subtitles? by.*|transcri(?:bed|ption) by.*|the end|music|applause|silence|"
                     r"(?:u[hm]+|h+m+|mm+|a+h+|oh|er+m?|huh|mhm)(?: (?:u[hm]+|h+m+|mm+|a+h+|oh|er+m?|huh|mhm))*)",re.I)
-OFF = re.compile(r"(?:(?:hey|ok|okay|(?:[zsx][ea]nd?|then)[ -]?(?:gl[iy]de?r?s?|cl[iy]de|slide|guide|lied)\b|please|now) )*(?:stop (?:listening|recording|transcribing|the (?:mic|microphone|transcription))|"
+OFF = re.compile(r"(?:(?:hey|ok|okay|(?:[zsx][ea](?:nd?|m)|then)[ -]?(?:gl[iy]de?r?s?|cl[iy]de|slide|guide|lied)\b|please|now) )*(?:stop (?:listening|recording|transcribing|the (?:mic|microphone|transcription))|"
                  r"(?:turn|switch) (?:off (?:the |your )?(?:mic|microphone|transcription|listening)|(?:the |your )?(?:mic|microphone|transcription|listening) off)|"
                  r"(?:mic|microphone) off|mute (?:the |your |my )?(?:mic|microphone))(?: (?:now|please))*",re.I)
 
