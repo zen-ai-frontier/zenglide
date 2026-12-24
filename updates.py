@@ -3,7 +3,7 @@ import http.client
 import json
 import re
 
-VERSION = "1.1"
+VERSION = "1.1.1"
 HOST,PATH = "api.github.com","/repos/zen-ai-frontier/zenglide/releases/latest"
 PAGE = "https://github.com/zen-ai-frontier/zenglide/releases/latest"
 DAY = 24*3600

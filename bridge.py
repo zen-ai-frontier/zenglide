@@ -168,7 +168,7 @@ class Server:
 
 def version():
     import updates
-    return updates.VERSION+".0"
+    return updates.VERSION
 
 
 def main():

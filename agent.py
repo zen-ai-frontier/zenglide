@@ -37,6 +37,9 @@ PASSIVE = {"wait","look","say","research","read","page","listen","done","copy","
 MOVES = {"open","setting","url","search","file","click","key","drag","type"}       # steps that can bring another window up
 MODEL = "anthropic/claude-haiku-5.5"
 CAREFUL = "anthropic/claude-sonnet-5.6"  # takes over when the quick model is stuck
+CONSOLES = {"consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass","org.wezfurlong.wezterm","alacritty","window class","kitty"}
+# Keys that only move, erase or leave in a command window. Any other may run something: Enter, a paste, the history, or a shortcut.
+HARMLESS = re.compile(r"(?:(?:shift|ctrl)\+)*(?:up|down|left|right|home|end|pageup|pagedown|pgup|pgdn|backspace|delete|del|tab|esc|escape|space)|ctrl\+[acl]|(?:win|alt)\+(?!enter|return).+|win")
 FILES = {"cabinetwclass","explorewclass","progman","workerw"}       # folder windows and the desktop
 SITE = re.compile(r"https?:|//|\\\\|(?:[^\s/?#@]*@)?(?:(?:[\w-]+\.)+[^\W\d_]{2,}|\d+(?:\.\d+){3}|0x[\da-f]+|localhost|\[[\da-f:.]+\]|[\w-]+(?=:\d))\.?(?::\d+)?(?:[/?#]|$)",re.I)
 ADDRESS = re.compile(r"\b(?:address|url|adress\w*|direcci\w*|indirizz\w*|endereço\w*|adres\w*|адрес\w*|عنوان)\b|地址|アドレス|주소",re.I)
@@ -1029,10 +1032,12 @@ class Agent:
 
     typed = ""                  # what was written last, so a question about sending can show it
 
-    def console(self):
-        """The keyboard is in a place where Enter runs a command."""
+    def console(self,box=None):
+        """The keyboard is in a place where Enter runs a command. That can also be the one inside a code editor."""
         front = u.GetForegroundWindow() or 0
-        return any(H.kind(h) in ("consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass")
+        if box is not None and re.search(r"\bterminal\b",str(box.name),re.I):
+            return True
+        return any(H.kind(h) in CONSOLES
                    or H.kind(h)=="#32770" and u.GetDlgItem(w.HWND(h),12298) for h in {self.window or 0,front} if h)
 
     def fly(self,x,y):
@@ -1176,6 +1181,9 @@ class Agent:
             label = under.name[:70] if under and (under.kind in CLICKABLE or under.kind=="text") else str(step.get("name") or "")[:70]
         self.slow_yes = False
         self.guard(label)
+        if button!="left" and self.console(e or under):
+            self.shell("",e or under)
+            self.permit("run","Right-click in a command window, which can paste and run what was copied")
         folder = H.kind(self.window or 0) in FILES
         if self.slow_yes and not self.still_there(step):
             self.pressed.pop(label.lower(),None)
@@ -1982,7 +1990,7 @@ class Agent:
             self.outcome = "more"       # The findings it should be based on are not here yet.
             return None
         self.shell()
-        text = text.replace("\r\n","\n").replace("\r","\n")
+        text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]","",text.replace("\r\n","\n").replace("\r","\n"))      # Hidden keys, such as Ctrl+O, are not text.
         draft,self.draft = self.draft,None
         if draft:
             whole = draft["prefix"]+text+("\n" if step.get("enter") else "")
@@ -2139,7 +2147,7 @@ class Agent:
         for h in {self.window or 0,front}:
             kind = H.kind(h) if h else ""
             # 12298 is the box of the Run window, in every language.
-            if not asked and (inner or kind in ("consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass")
+            if not asked and (inner or kind in CONSOLES
                               or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298)):
                 raise ValueError("That is a place for typing commands, and the user did not ask for one")
             if text and (kind in FILES or kind in H.SHELL or kind=="#32770") and safe.command(text,self.words):
@@ -2154,7 +2162,7 @@ class Agent:
         if text.strip():
             self.typed = " ".join(text.split())
         if (enter or "\n" in text) and text.strip():
-            if self.console():
+            if self.console(box):
                 self.permit("run",f"Run this command: {self.typed[:300]}")
             elif safe.sends(name):
                 self.permit("send",f"“{self.typed[:260]}{'…' if len(self.typed)>260 else ''}”"+(f" in {H.title(self.window)[:80]}" if self.window else ""))
@@ -2181,6 +2189,12 @@ class Agent:
                 self.permit("delete","Delete what is selected"+(f" in {H.title(self.window)[:80]}" if self.window else "")+(". It can't be brought back" if plainly.startswith("shift") else ""),True)
         if not plainly.startswith("win"):
             self.ready()
+        if not HARMLESS.fullmatch(plainly):
+            live = self.typed_at()
+            if self.console(live):
+                # The command may have been typed in an earlier step, pasted, or come from the history.
+                self.shell("",live)
+                self.permit("run",f"Press {keys} in a command window, which can run what is there"+(f". Typed last: “{self.typed[:260]}”" if self.typed else ""))
         if plainly in ("enter","return","space","ctrl+enter","ctrl+return"):
             live = self.typed_at()
             if live and live.kind in ("button","link","menuitem","checkbox","radio"):
@@ -2196,7 +2210,10 @@ class Agent:
                 self.chosen()
             elif live and live.kind not in ("button","link","menuitem"):
                 there = "" if live.password else live.prop(30045,live=True) if live.kind=="textbox" else ""
-                self.careful(there if isinstance(there,str) else "",plainly!="space",live)
+                there = there if isinstance(there,str) else ""
+                if not there.strip() and plainly!="space" and self.typed and safe.sends(str(live.name)):
+                    there = self.typed          # Some message boxes don't say what is in them. It was typed a step ago.
+                self.careful(there,plainly!="space",live)
         if self.everything and plainly in ("delete","del","backspace","ctrl+x"):
             live = self.typed_at()
             if live and live.kind=="document" and not self.ours(live.prop(30045,live=True)) and not REWRITE.search(self.words):

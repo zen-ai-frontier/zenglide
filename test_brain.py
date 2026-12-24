@@ -300,6 +300,48 @@ class Asking(Kept):
         a.view.items[1].press.assert_not_called()
         self.assertEqual(a.outcome,"more")
 
+    def test_no_command_runs_without_a_yes(self):
+        """However it gets there: typed with Enter, Enter a step later, a paste, the history, a mouse paste, a code editor."""
+        plain = control(name="Command line")
+        plain.kind,plain.value,plain.writable,plain.password = "document",None,True,False
+        inner = control(name="Terminal 1, bash")
+        inner.kind,inner.value,inner.writable,inner.password = "textbox",None,True,False
+        ways = [({"do":"key","keys":k},plain,"consolewindowclass") for k in ("enter","return","ctrl+m","ctrl+j","shift+enter","ctrl+v","shift+insert","ctrl+shift+v","f3","alt+enter")]
+        ways += [({"do":"key","keys":"enter"},inner,"chrome_widgetwin_1"),({"do":"click","id":0,"button":"right"},plain,"cascadia_hosting_window_class"),
+                 ({"do":"key","keys":"enter"},plain,"org.wezfurlong.wezterm")]
+        for answer in (False,True):
+            for step,box,kind in ways:
+                with self.subTest(step=step,kind=kind,answer=answer),patch.object(A.H,"kind",return_value=kind),patch.object(A.H,"chord"):
+                    a = self.agent("run dir in the terminal","matters",answer)
+                    a.window,a.typed,a.view.items = 1,"dir",[box]
+                    a.ready = a.come = a.reach = a.fly = a.ripple = lambda *x:None
+                    a.typed_at = lambda:box
+                    a.element = lambda s:box if "id" in s else None
+                    a.perform(dict(step))
+                    self.assertEqual([q.title for q in self.shown],["Run this?"],a.steps)
+                    self.assertEqual(a.hands.keys.called or a.hands.click.called or box.press.called,answer,a.steps)
+                    box.press.reset_mock()
+        with patch.object(A.H,"kind",return_value="consolewindowclass"):
+            a = self.agent("run dir in the terminal","matters",False)
+            a.window,a.ready,a.typed_at = 1,lambda:None,lambda:plain
+            for keys in ("up","backspace","ctrl+c","alt+tab","left"):
+                a.perform({"do":"key","keys":keys})
+            self.assertEqual((self.shown,a.hands.keys.call_count),([],5),a.steps)
+            a = self.agent("what does this page say","matters",True)
+            a.window,a.ready,a.typed_at = 1,lambda:None,lambda:plain
+            a.perform({"do":"key","keys":"ctrl+v"})
+            a.hands.keys.assert_not_called()
+
+    def test_enter_a_step_after_the_message(self):
+        box = control(name="Type a message")
+        box.kind,box.value,box.password = "document",None,False
+        with patch.object(A.H,"kind",return_value="chrome_widgetwin_1"):
+            a = self.agent("send hi to Sam","matters",False)
+            a.window,a.typed,a.ready,a.typed_at = 1,"hi",lambda:None,lambda:box
+            a.perform({"do":"key","keys":"enter"})
+        self.assertEqual([q.title for q in self.shown],["Send this?"],a.steps)
+        a.hands.keys.assert_not_called()
+
     def test_who_can_say_yes(self):
         for strong,text,taken,reply in ((False,"Allow.",True,True),(False,"yes, go ahead",True,True),(False,"yeah and then allow Sam in",False,None),(False,"yes",False,None),
                                         (True,"allow it",True,None),(True,"no",True,False),(False,"don't do it",True,False),(False,"no idea what this is",False,None)):
