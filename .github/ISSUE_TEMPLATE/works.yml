@@ -6,7 +6,7 @@ body:
     attributes: {label: What did you try?}
     validations: {required: true}
   - type: input
-    attributes: {label: Windows version and which AI, placeholder: "Windows 10, Gemini key"}
+    attributes: {label: Your computer and which AI, placeholder: "Windows 10, Gemini key"}
     validations: {required: true}
   - type: textarea
     attributes: {label: What felt slow, odd or missing?}

@@ -1,8 +1,7 @@
 """Everyday knowledge that needs no AI: which names are websites, where they live, and what a plain request for one means."""
-import ctypes
-import locale
 import re
 import urllib.parse
+import system
 
 # name: (address, other names people say, how its tabs are titled when that is not the name)
 SITES = {
@@ -110,7 +109,7 @@ FIND = {
     "X":"https://x.com/search?q=","TikTok":"https://www.tiktok.com/search?q=","Netflix":"https://www.netflix.com/search?q=","Google Drive":"https://drive.google.com/drive/search?q=",
     "YouTube Music":"https://music.youtube.com/search?q=","Stack Overflow":"https://stackoverflow.com/search?q=","IMDb":"https://www.imdb.com/find/?q=",
     "Google Scholar":"https://scholar.google.com/scholar?q=","LinkedIn":"https://www.linkedin.com/search/results/all/?keywords=","AliExpress":"https://www.aliexpress.com/wholesale?SearchText="}
-BROWSERS = {"google chrome":"chrome.exe","chrome":"chrome.exe","microsoft edge":"msedge.exe","edge":"msedge.exe","firefox":"firefox.exe","brave":"brave.exe","opera":"opera.exe","vivaldi":"vivaldi.exe"}
+BROWSERS = {"google chrome":"chrome.exe","chrome":"chrome.exe","microsoft edge":"msedge.exe","edge":"msedge.exe","firefox":"firefox.exe","brave":"brave.exe","opera":"opera.exe","vivaldi":"vivaldi.exe","safari":"safari.exe"}
 KNOWN = {*BROWSERS.values(),"arc.exe","zen.exe","librewolf.exe","chromium.exe","opera_gx.exe"}
 # What people name by its use instead of its brand.
 USES = {"mail":("Gmail","Outlook","Yahoo Mail","Proton Mail","Mail","Outlook (new)","Outlook (classic)","Thunderbird"),
@@ -214,7 +213,7 @@ OWN = re.compile(r"\b(?:my|our|file\w*|folder\w*|download\w*|desktop|documents?|
 
 def google(what):
     """A Google search in the language Windows is in. Otherwise a new browser gets the language of the country."""
-    code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(),"")
+    code = system.language()
     return FIND["Google"]+urllib.parse.quote_plus(what)+("&hl="+code.split("_")[0] if code else "")
 
 

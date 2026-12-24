@@ -2,7 +2,8 @@
 import math
 from PIL import Image,ImageDraw,ImageFilter
 from mark import blend
-from pointer import Layer
+from layers import Layer
+import system
 
 
 def light(size,box,scale):
@@ -29,7 +30,7 @@ def light(size,box,scale):
 class Halo:
     def __init__(self,root,w,h):
         self.root,self.size = root,(w,h)
-        self.scale = root.winfo_fpixels("1i")/96
+        self.scale = system.scale(root)
         self.layer = None
         self.alpha = self.goal = 0.
         self.ticking = False

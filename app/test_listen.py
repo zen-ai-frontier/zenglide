@@ -447,9 +447,7 @@ class Lean(unittest.TestCase):
 
     def test_it_glides_in_small_even_steps(self):
         p,at = self.panel(),[]
-        def cursor(ref):
-            ref._obj.x,ref._obj.y = self.spot
-        with patch.object(P.c.windll.user32,"GetCursorPos",cursor):
+        with patch.object(P.system,"cursor",lambda:self.spot):
             self.spot = 1500,400
             for _ in range(60):
                 P.Panel.watch(p,1/60)

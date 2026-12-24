@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parent/"dist/Zenglide.pyzw"))
 import ctypes
+import os
 import agent as A
 import microphone as M
 import hands as H
@@ -67,6 +68,7 @@ class Words(unittest.TestCase):
         self.assertIn("(password)",listed)
         self.assertIn("(empty)",listed)
 
+    @unittest.skipUnless(os.name=="nt","tests the way Windows presses keys")
     def test_keys(self):
         self.assertEqual([(e.key.vk,e.key.flags&2) for e in H.chord("ctrl+shift+t")],
                          [(17,0),(16,0),(84,0),(84,2),(16,2),(17,2)])
@@ -93,7 +95,7 @@ class Acting(unittest.TestCase):
         self.a.outcome = None
         # Whatever window the person running the tests has in front has no say in them.
         kind = H.kind
-        for fake in (patch.object(A.H,"kind",lambda h:"" if h==ctypes.windll.user32.GetForegroundWindow() else kind(h)),):
+        for fake in (patch.object(A.H,"kind",lambda h:"" if h==A.u.GetForegroundWindow() else kind(h)),):
             fake.start()
             self.addCleanup(fake.stop)
 
@@ -379,6 +381,7 @@ class Racing(unittest.TestCase):
         self.assertLess(time.monotonic()-start,.5)
 
 
+@unittest.skipUnless(os.name=="nt","tests the way Windows records")
 class Microphone(unittest.TestCase):
     def test_every_piece_has_its_own_memory(self):
         for kind in (M.Capture,M.Stream):

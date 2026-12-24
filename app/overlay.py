@@ -2,8 +2,8 @@ from answers import Answers
 from halo import Halo
 from ink import Ink
 from pointer import Pointer,Ripple
-import ctypes as c
 import math
+import system
 import tkinter as tk
 
 KEY = "#010203"
@@ -15,18 +15,10 @@ class Overlay:
         win.withdraw()
         win.overrideredirect(True)
         win.geometry(f"{w}x{h}+0+0")
-        win.attributes("-topmost", True, "-transparentcolor", KEY)
+        win.attributes("-topmost", True)
         self.canvas = tk.Canvas(win, bg=KEY, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
-        win.update_idletasks()
-        user = c.windll.user32
-        hwnd = self.hwnd = user.GetAncestor(win.winfo_id(), 2)
-        # WS_EX_TRANSPARENT | LAYERED | NOACTIVATE | TOOLWINDOW
-        styles = user.GetWindowLongW(hwnd,-20) | 0x080800A0
-        user.SetWindowLongW(hwnd,-20,styles)
-        win.deiconify()
-        win.update_idletasks()
-        if user.GetWindowLongW(hwnd,-20) & 0x08080020 != 0x08080020:
+        if not system.glass(win,KEY):
             win.destroy()
             raise RuntimeError("Click-through overlay unavailable")
 

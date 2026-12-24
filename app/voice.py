@@ -4,7 +4,6 @@ Nothing records until the user turns the microphone on. Then it stays on until t
 """
 import aloud
 from collections import deque
-import ctypes as c
 from concurrent.futures import Future,ThreadPoolExecutor
 import re
 import threading
@@ -17,6 +16,7 @@ import local
 import manners
 import notes
 from microphone import Stream
+from system import locked
 import who
 from faults import note
 from wire import Stopped,Wire
@@ -31,16 +31,6 @@ MIC_LOST = "Your microphone went away. I'll carry on when it is back."
 NO_MIC = "I can't use a microphone. Plug one in, or allow it in Windows Settings, Privacy, Microphone."
 DEAF = "I can't hear anything at all. Your microphone may be muted, or blocked in Windows Settings, Privacy, Microphone."
 FINAL = re.compile(r"\((?:401|402|403)\)$")      # signed out or out of credit. Asking again changes nothing
-
-
-def locked():
-    """The lock screen is up. Whoever is talking then may not be the user."""
-    u = c.WinDLL("user32")
-    u.OpenInputDesktop.restype = c.c_void_p
-    desk = u.OpenInputDesktop(0,False,0x100)
-    if desk:
-        u.CloseDesktop(c.c_void_p(desk))
-    return not desk
 
 
 CUT_IN = re.compile(r"(?:(?:no|okay|ok|hey|please|oh) )*(?:stop|wait|hold on|hang on|quiet|be quiet|shut up|enough|that's enough|never ?mind)\b",re.I)

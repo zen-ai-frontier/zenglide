@@ -138,6 +138,13 @@ class Lists(Base):
         self.assertEqual(sum(e.join.called for e in made.values()),10)
         a.do_list({"then":"list"})
         self.assertIn("(95 of 95)",a.notes[-1])
+        # A page without a scroll bar of its own is turned by the wheel, down to the same end.
+        def wheel(x,y,amount): roll.at = max(0,min(80,roll.at+(10 if amount>0 else -200)))
+        a.eyes.uia.scroller.return_value = None
+        a.eyes.uia.page.return_value.box = (0,0,800,600)
+        with patch.object(a.hands,"wheel",side_effect=wheel):
+            a.do_list({"then":"list"})
+        self.assertIn("(95 of 95)",a.notes[-1])
 
 
 class Files(Base):
@@ -190,7 +197,7 @@ class Files(Base):
             with self.assertRaisesRegex(ValueError,"whole folder"):
                 self.agent("delete my invoices").do_files({"in":"Downloads","then":"bin"})
             shift.assert_not_called()
-            self.assertIn("Recycle Bin",self.agent("delete my invoices").do_files({"in":"Downloads","has":["invoice"],"then":"bin"}))
+            self.assertIn("Recycle Bin" if os.name=="nt" else "Trash",self.agent("delete my invoices").do_files({"in":"Downloads","has":["invoice"],"then":"bin"}))
             self.assertEqual(len(shift.call_args.args[0]),2)
 
 
@@ -255,9 +262,9 @@ class Honest(Base):
 
     def test_a_file_of_passwords_is_opened_and_not_looked_at(self):
         a = self.agent("open my passwords file")
-        a.files = {"c:\\x\\my passwords.txt":"C:\\x\\My passwords.txt"}
+        a.files = {"c:/x/my passwords.txt":"C:/x/My passwords.txt"}
         with patch.object(F,"show") as show:
-            a.do_file({"path":"C:\\x\\My passwords.txt"})
+            a.do_file({"path":"C:/x/My passwords.txt"})
             show.assert_called_once()
         self.assertEqual(a.outcome,"done")
         a.eyes.look.assert_not_called()

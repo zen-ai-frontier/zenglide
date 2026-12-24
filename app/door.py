@@ -19,6 +19,7 @@ from bridge import FILE,FLAG
 from faults import note
 import notes
 import shortcut
+from system import claude,me
 from brain import Refused
 
 IDLE = 40               # seconds without another step before Zenglide goes back to its place
@@ -150,6 +151,10 @@ class Door:
 
     def close(self):
         self.closed = True
+        try:
+            self.server.shutdown(socket.SHUT_RDWR)      # Without this, Linux keeps the door open for the thread that waits at it.
+        except OSError:
+            pass
         self.server.close()
         try:
             if json.loads(FILE.read_text(encoding="utf-8")).get("key")==self.key:
@@ -249,14 +254,8 @@ class Door:
 # ---- telling those apps where Zenglide is ---------------------------------------------
 
 def command():
-    exe,args,_ = shortcut.here()
-    return str(exe),["-E","-P",str(Path(args.split('"')[1]))] if args else []
-
-
-def claude():
-    """The settings folders of the Claude app on this PC. It has two homes, depending on how it was installed."""
-    local,roam = Path(os.environ.get("LOCALAPPDATA","")),Path(os.environ.get("APPDATA",""))
-    return [p for p in (*local.glob("Packages/Claude_*/LocalCache/Roaming/Claude"),roam/"Claude") if p.is_dir()]
+    exe,*args = me()
+    return exe,args
 
 
 def codex():

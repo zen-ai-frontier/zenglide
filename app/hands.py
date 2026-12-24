@@ -5,14 +5,15 @@ SendInput call, which Windows never interleaves with the user's own keys.
 """
 import ctypes as c
 from ctypes import wintypes as w
-import difflib
 import json
 import os
 import re
 import subprocess
-import threading
 import time
 import winreg
+from PIL import Image,ImageGrab
+import system
+from apps import Halt,Known,plain
 from sense import KNOWN
 
 u,k = c.WinDLL("user32"),c.WinDLL("kernel32")
@@ -30,10 +31,6 @@ u.GetWindowThreadProcessId.argtypes = [w.HWND,c.POINTER(w.DWORD)]
 SHELL = {"progman","workerw","shell_traywnd","shell_secondarytraywnd","windows.ui.core.corewindow",
          "xamlexplorerhostislandwindow","topleveltiledwindowforislands"}
 MARK = 0x5A44  # tags our own input
-
-
-class Halt(Exception):
-    """The user stopped the request."""
 
 
 class Mouse(c.Structure):
@@ -154,6 +151,71 @@ def windows():
 def front_window():
     h = u.GetForegroundWindow()
     return h if h and owner(h)!=os.getpid() and kind(h) not in SHELL and title(h) else None
+
+
+def everywhere():
+    """(left, top, width, height) of all monitors together."""
+    return tuple(u.GetSystemMetrics(n) for n in (76,77,78,79))
+
+
+def grab(box):
+    """What a part of the screen looks like now."""
+    return ImageGrab.grab(bbox=box,all_screens=True).convert("RGB")
+
+
+def taskbar():
+    return u.FindWindowW("Shell_TrayWnd",None)
+
+
+def shut(hwnd):
+    """Ask a window to close, as its own x does."""
+    u.PostMessageW(w.HWND(hwnd),0x112,0xF060,0)
+
+
+def minimize(hwnd):
+    u.PostMessageW(w.HWND(hwnd),0x112,0xF020,0)
+
+
+def behind(hwnd,box):
+    """Picture a window that other windows cover, so the user can keep working on top."""
+    r = w.RECT()
+    u.GetWindowRect(w.HWND(hwnd),c.byref(r))
+    width,height = r.right-r.left,r.bottom-r.top
+    g = c.WinDLL("gdi32")       # Private copy, so these return types stay out of other modules.
+    g.CreateCompatibleDC.restype = g.CreateDIBSection.restype = c.c_void_p
+    dc = g.CreateCompatibleDC(None)
+    header = (c.c_int*10)(40,width,-height,0x200001,0,0,0,0,0,0)
+    bits = c.c_void_p()
+    bmp = g.CreateDIBSection(c.c_void_p(dc),c.byref(header),0,c.byref(bits),None,0)
+    try:
+        g.SelectObject.restype = c.c_void_p
+        old = g.SelectObject(c.c_void_p(dc),c.c_void_p(bmp))
+        u.PrintWindow(w.HWND(hwnd),c.c_void_p(dc),2)
+        image = Image.frombuffer("RGB",(width,height),c.string_at(bits,width*height*4),"raw","BGRX",0,1)
+        g.SelectObject(c.c_void_p(dc),c.c_void_p(old))
+    finally:
+        g.DeleteObject(c.c_void_p(bmp))
+        g.DeleteDC(c.c_void_p(dc))
+    return image.crop((box[0]-r.left,box[1]-r.top,box[2]-r.left,box[3]-r.top))
+
+
+def popups(hwnd):
+    """Open menus and dialogs that belong to the same app."""
+    found = []
+    pid = owner(hwnd) if hwnd else 0
+    @c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
+    def visit(h,_):
+        if h==hwnd:
+            return False
+        if (u.IsWindowVisible(h) and not cloaked(h) and (kind(h)=="#32768"
+                or owner(h)==pid and (u.GetWindow(h,4) or not title(h)))
+                and kind(h) not in SHELL):
+            a,b,r,d = bounds(h)
+            if r-a>8 and d-b>8:
+                found.append(h)
+        return True
+    u.EnumWindows(visit,0)
+    return found[:4]
 
 
 class Hands:
@@ -285,24 +347,8 @@ class Hands:
         self.mouse(x,y,hold=path)
 
 
-SPOKEN = {"file explorer":["explorer","files","my files","file manager"],"google chrome":["chrome"],
-          "microsoft edge":["edge"],"visual studio code":["vs code","vscode","code"],"settings":["windows settings"],
-          "calculator":["calc"],"command prompt":["cmd"],"windows powershell":["powershell"],
-          "microsoft store":["store","app store"],"photos":["photo app"],"terminal":["windows terminal"]}
-
-
-def plain(text):
-    return " ".join(re.sub(r"[^\w+#. ]+"," ",text.lower()).split()).strip(". ")
-
-
-class Apps:
-    """The Start menu list, read once in the background."""
-    def __init__(self,load=True):
-        self.names = {}
-        self.ready = threading.Event()
-        if load:
-            threading.Thread(target=self.load,daemon=True).start()
-
+class Apps(Known):
+    """The Start menu list."""
     def load(self):
         try:
             out = subprocess.run(["powershell","-NoProfile","-Command",
@@ -314,31 +360,6 @@ class Apps:
             pass  # The agent can still use the Start menu itself.
         finally:
             self.ready.set()
-
-    def find(self,text,strict=False):
-        """(name, id) for what the user called an app. strict accepts only a sure match."""
-        want = plain(text)
-        tight = want.replace(" ","")
-        want = re.sub(r"^(?:the|my|a)\s+|\s+(?:app|application|program)$","",want)
-        if not want:
-            return None
-        for name,others in SPOKEN.items():
-            if want==name or want in others:
-                if name in self.names:
-                    return self.names[name]
-        if want in self.names:
-            return self.names[want]
-        for name in self.names:
-            if name.replace(" ","") in (tight,want.replace(" ","")) or re.fullmatch(re.escape(want)+r" (?:new|classic|desktop|preview)",name):
-                return self.names[name]
-        if strict:
-            return None
-        inside = [n for n in self.names if re.search(r"\b"+re.escape(want)+r"\b",n) and "uninstall" not in n]
-        if inside:
-            return self.names[min(inside,key=len)]
-        # A slip of the tongue starts with the same letter. 'Gmail' is not a slip for Mail.
-        near = difflib.get_close_matches(want,[n for n in self.names if n[:1]==want[:1]],1,.84) if len(want)>4 else []
-        return self.names[near[0]] if near else None
 
     @staticmethod
     def launch(app):

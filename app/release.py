@@ -12,6 +12,8 @@ out.mkdir(parents=True,exist_ok=True)
 (out/"app").mkdir()
 for file in here.glob("*.py"):
     shutil.copyfile(file,out/"app"/file.name)       # In a folder of their own, so the page starts with the README.
+for place in ("mac","linux","unix"):               # what is different on those systems
+    shutil.copytree(here/place,out/"app"/place,ignore=shutil.ignore_patterns("__pycache__"))
 for file in [here/n for n in ("README.md","PRIVACY.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","LICENSE")]:
     shutil.copyfile(file,out/file.name)
 shutil.copytree(here/"docs",out/"docs")

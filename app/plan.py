@@ -5,8 +5,6 @@ encrypted by Windows for this user, stay on this PC and only ever go to auth.ope
 https://developers.openai.com/siwc/token-sharing-open-source
 """
 import base64
-import ctypes as c
-from ctypes import wintypes as w
 import hashlib
 import http.client
 import http.server
@@ -18,6 +16,7 @@ import time
 import urllib.parse
 import uuid
 from brain import Refused
+from system import crypt
 
 FILE = Path.home()/".zenglide"/"chatgpt.bin"
 HOST = "auth.openai.com"
@@ -28,26 +27,6 @@ USE = "chatgpt.tokens.use.direct"
 SCOPE = "openid profile email offline_access resource.invoke "+USE
 OVER = {"invalid_grant","invalid_refresh_token","token_expired","refresh_token_expired","refresh_token_invalidated","refresh_token_reused"}
 AGAIN = "ChatGPT signed you out. Open the menu, then Settings, Your AI, to sign in again."
-
-
-class Blob(c.Structure):
-    _fields_ = [("size",w.DWORD),("data",c.c_void_p)]
-
-
-def crypt(raw,lock):
-    """Encrypted by Windows so only this user on this PC can read it, or back again."""
-    api = c.WinDLL("crypt32",use_last_error=True)
-    buf = c.create_string_buffer(raw,len(raw))
-    out = Blob()
-    call = api.CryptProtectData if lock else api.CryptUnprotectData
-    if not call(c.byref(Blob(len(raw),c.addressof(buf))),None,None,None,None,1,c.byref(out)):
-        raise OSError("Windows could not do that")
-    try:
-        return c.string_at(out.data,out.size)
-    finally:
-        free = c.WinDLL("kernel32").LocalFree
-        free.argtypes = [c.c_void_p]
-        free(out.data)
 
 
 def read():

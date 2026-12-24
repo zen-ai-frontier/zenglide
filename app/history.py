@@ -1,6 +1,7 @@
 """What was asked and what was done, for this session only. Nothing is written to disk."""
 import tkinter as tk
 from card import BACK,FAINT,INK,SOFT,Card
+import system
 
 EMPTY = "Nothing yet. What you ask, and each thing Zenglide did for it, shows up here."
 
@@ -26,10 +27,10 @@ class History:
             card.text("History",28,18,17,INK,True)
             card.link("clear","Clear",397,self.clear,x=28)
             p = card.px
-            self.log = tk.Text(card.canvas,wrap="word",relief="flat",bd=0,bg=BACK,fg=INK,font=("Segoe UI",-p(13)),spacing1=p(3),
+            self.log = tk.Text(card.canvas,wrap="word",relief="flat",bd=0,bg=BACK,fg=INK,font=(system.FACE,-p(13)),spacing1=p(3),
                                state="disabled",cursor="arrow",highlightthickness=0,selectbackground="#3a4152")
-            self.log.tag_configure("you",font=("Segoe UI Semibold",-p(13)),spacing1=p(14))
-            self.log.tag_configure("step",foreground=FAINT,lmargin1=p(14),lmargin2=p(14),font=("Segoe UI",-p(12)))
+            self.log.tag_configure("you",font=(system.STRONG,-p(13)),spacing1=p(14))
+            self.log.tag_configure("step",foreground=FAINT,lmargin1=p(14),lmargin2=p(14),font=(system.FACE,-p(12)))
             self.log.tag_configure("empty",foreground=SOFT)
             card.canvas.create_window(p(28),p(56),window=self.log,anchor="nw",width=p(490),height=p(332))
         self.fill()

@@ -1,14 +1,13 @@
 """Rules that hold whatever the AI, or a page it is reading, wants. Nothing here asks a model."""
-import ctypes as c
 import ipaddress
 import os
 from pathlib import Path
 import re
 import shutil
 import socket
-import subprocess
 import unicodedata
-import winreg
+import system
+from system import folders,registered
 
 # ---- files that run ------------------------------------------------------------------
 
@@ -17,15 +16,18 @@ RUNS = {".exe",".msi",".bat",".cmd",".ps1",".psm1",".psd1",".vbs",".vbe",".js","
         ".pyc",".pyz",".pyzw",".sh",".rb",".pl",".php",".lua",".ahk",".au3",".msc",".msp",".mst",".iso",".img",".vhd",".vhdx",".application",".appref-ms",".gadget",
         ".scf",".chm",".hlp",".inf",".diagcab",".diagcfg",".diagpkg",".settingcontent-ms",".search-ms",".searchconnector-ms",".library-ms",".theme",".themepack",
         ".deskthemepack",".rdp",".xll",".xla",".xlam",".wll",".ppam",".ppa",".dotm",".xltm",".docm",".xlsm",".pptm",".slk",".iqy",".mde",".accde",".ade",".printerexport",".job",
-        ".command",".wim",".ps1xml",".cdxml"}
+        ".command",".wim",".ps1xml",".cdxml",
+        ".app",".dmg",".pkg",".mpkg",".workflow",".scpt",".scptd",".applescript",".tool",".terminal",".prefpane",".mobileconfig",".desktop",".appimage",".deb",".rpm",".run",
+        ".bin",".flatpakref",".flatpak",".snap",".service",".csh",".zsh",".bash",".fish",".ksh",".out",".elf"}
 RUNNERS = {"cmd","powershell","pwsh","powershell_ise","wscript","cscript","mshta","rundll32","regsvr32","wsl","bash","sh","python","pythonw","py","pyw","node","java",
            "javaw","ruby","perl","php","certutil","bitsadmin","msiexec","curl","wget","reg","regedit","schtasks","sc","net","net1","netsh","shutdown","wmic","msdt",
            "forfiles","conhost","wt","ssh","ftp","autohotkey","installutil","regasm","regsvcs","msbuild","hh","control","start","format","diskpart","vssadmin","bcdedit",
-           "takeown","icacls","del","erase","rd","rmdir","iex","invoke-expression","iwr","irm","start-process"}
+           "takeown","icacls","del","erase","rd","rmdir","rm","zsh","dash","fish","ksh","sudo","su","doas","pkexec","osascript","launchctl","defaults","chmod","chown","dd","mkfs","kill","killall","pkill","open","xdg-open",
+           "gio","crontab","systemctl","apt","apt-get","dnf","pacman","brew","snap","flatpak","xterm","eval","exec","env","nohup","terminal","iex","invoke-expression","iwr","irm","start-process"}
 
 
 STARTS = {".exe",".msi",".msix",".msixbundle",".appx",".appinstaller",".bat",".cmd",".ps1",".vbs",".vbe",".wsf",".scr",".pif",".hta",".lnk",".jar"}
-PLAIN = {"control","start","format","net","reg","sc","hh","node","del","rd","sh","java","ruby","perl"}      # words people also just type
+PLAIN = {"control","start","format","net","reg","sc","hh","node","del","rd","rm","dd","kill","open","env","fish","snap","brew","exec","terminal","su","dash","sh","java","ruby","perl"}      # words people also just type
 
 
 def starts(name):
@@ -40,32 +42,14 @@ def runs(name):
         return False
     if end in RUNS or end in os.environ.get("PATHEXT","").lower().split(";"):
         return True
-    try:
-        if c.windll.shlwapi.AssocIsDangerous(c.c_wchar_p(end)):
-            return True
-        size,app = c.c_ulong(1024),c.create_unicode_buffer(1024)
-        if c.windll.shlwapi.AssocQueryStringW(0,2,c.c_wchar_p(end),None,app,c.byref(size))==0:
-            return Path(app.value).stem.lower() in RUNNERS
-    except OSError:
-        pass
-    return False
+    app = system.opener(end)
+    return app is None or app in RUNNERS
 
 
 def named(name,words):
     """The user said this name themselves."""
     name = " ".join(re.findall(r"\w+",name.lower()))
     return len(name)>1 and re.search(rf"(?<!\w){re.escape(name)}(?!\w)"," ".join(re.findall(r"\w+",words.lower()))) is not None
-
-
-def folders(hwnd):
-    """The folders open in an Explorer window, one for each of its tabs. None when Windows does not say."""
-    ask = ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;(New-Object -ComObject Shell.Application).Windows()|"
-           f"?{{$_.HWND -eq {int(hwnd)}}}|%{{$_.Document.Folder.Self.Path}}")
-    try:
-        got = subprocess.run(["powershell","-NoProfile","-NonInteractive","-Command",ask],capture_output=True,timeout=6,creationflags=0x08000000)
-        return [x.strip() for x in got.stdout.decode("utf-8","replace").splitlines() if x.strip()] or None
-    except (OSError,subprocess.SubprocessError):
-        return None
 
 
 THIS_PC = "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
@@ -89,12 +73,12 @@ def program(label,places,desktop=False):
                 stem,end = os.path.splitext(f.name)
                 if label.lower() not in (stem.lower(),f.name.lower()):
                     continue
-                if f.is_dir():
+                if f.is_dir() and not runs(f.name):        # On a Mac an app is a folder.
                     found = found or label.lower()==f.name.lower()
                     continue
                 found = True
                 # What sits on the desktop as a shortcut was put there to be opened.
-                if runs(f.name) and not (desktop and end.lower() in (".lnk",".url")):
+                if (runs(f.name) or system.executable(f)) and not (desktop and end.lower() in (".lnk",".url")):
                     return True
         except (OSError,ValueError):
             return True                 # Inside a zip, for one.
@@ -121,17 +105,6 @@ def command(text,words):
     known = stem in RUNNERS or shutil.which(first) is not None or registered(stem)
     risky = stem in RUNNERS-PLAIN or known and coded or not site and (runs(first) or runs(text))
     return bool(risky) and not named(stem,words)
-
-
-def registered(stem):
-    """An app Windows can start by this name alone."""
-    for root in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE):
-        try:
-            winreg.CloseKey(winreg.OpenKey(root,rf"Software\Microsoft\Windows\CurrentVersion\App Paths\{stem}.exe"))
-            return True
-        except (OSError,ValueError):
-            pass
-    return False
 
 
 # ---- boxes that send -----------------------------------------------------------------

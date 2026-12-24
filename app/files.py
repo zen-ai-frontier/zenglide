@@ -1,36 +1,19 @@
 """Finding, opening and reading the user's own files. Only in their normal folders, never system or hidden ones."""
-import ctypes as c
 import os
+import stat
 from pathlib import Path
 import re
-import struct
 import time
 import zipfile
 from xml.etree import ElementTree
 import safe
+from store import carry,discard,known,recover,reveal
+import system
 
 FOLDERS = ("Desktop","Documents","Downloads","Pictures","Videos","Music")
 SKIP = {"node_modules","__pycache__","venv","site-packages","appdata","$recycle.bin"}
 TEXT = {".txt",".md",".csv",".json",".log",".xml",".html",".htm",".yaml",".yml",".ini",".tex",".rtf",".srt",".css",".sql"}
 SECRET = re.compile(r"password|passwd|secret|credential|private.?key|\.env|\.pem|\.kdbx|\.key$|seed.?phrase|recovery.?(?:code|key)",re.I)
-
-
-KNOWN = {"Desktop":"B4BFCC3A-DB2C-424C-B029-7FE99A87C641","Documents":"FDD39AD0-238F-46AF-ADB4-6C85480369C7",
-         "Downloads":"374DE290-123F-4565-9164-39C4925E467B","Pictures":"33E28130-4E1E-4676-835A-98395C3BC3BB",
-         "Videos":"18989B1D-99B5-455B-841C-AB7C74E4DDFC","Music":"4BD8D571-6D19-48D3-BE97-422220080E43"}
-
-
-def known(name):
-    """Where Windows keeps this folder. People move them to other drives, and OneDrive renames them in other languages."""
-    code,where = (c.c_byte*16)(),c.c_wchar_p()
-    try:
-        c.oledll.ole32.CLSIDFromString("{"+KNOWN[name]+"}",c.byref(code))
-        c.oledll.shell32.SHGetKnownFolderPath(c.byref(code),0,None,c.byref(where))
-        return Path(where.value)
-    except OSError:
-        return Path.home()/name
-    finally:
-        c.windll.ole32.CoTaskMemFree(where)
 
 
 def roots():
@@ -102,13 +85,9 @@ def show(path):
     if safe.runs(path):
         reveal(path)
         return False
-    if c.windll.shell32.ShellExecuteW(None,"open",path,None,None,1)<=32:
+    if not system.start(path):
         raise RuntimeError("Windows could not open that file")
     return True
-
-
-def reveal(path):
-    c.windll.shell32.ShellExecuteW(None,"open","explorer.exe",f'/select,"{path}"',None,1)
 
 
 def read(path,most=15000):
@@ -143,17 +122,16 @@ def read(path,most=15000):
 KINDS = {"picture":{".jpg",".jpeg",".png",".gif",".webp",".heic",".bmp",".tif",".tiff"},"video":{".mp4",".mov",".mkv",".avi",".webm",".m4v"},
          "music":{".mp3",".wav",".flac",".m4a",".ogg",".aac"},"document":{".pdf",".doc",".docx",".txt",".rtf",".odt",".md"},
          "sheet":{".xls",".xlsx",".csv",".ods"},"slides":{".ppt",".pptx",".odp"},"archive":{".zip",".rar",".7z",".tar",".gz"},
-         "installer":{".exe",".msi",".msix"}}
-
-
-class Operation(c.Structure):
-    _fields_ = [("window",c.c_void_p),("what",c.c_uint),("source",c.c_wchar_p),("target",c.c_wchar_p),("flags",c.c_ushort),
-                ("stopped",c.c_int),("names",c.c_void_p),("title",c.c_wchar_p)]
+         "installer":{".exe",".msi",".msix",".dmg",".pkg",".deb",".rpm",".appimage",".flatpakref"}}
 
 
 def folder(name):
     """One of the user's folders, by its everyday name or its full path. Never anywhere else on the PC."""
     name = str(name or "Downloads").strip()
+    if os.sep=="/":
+        name = name.replace("\\","/")
+        if name[1:2]==":":
+            raise ValueError("There are no drive letters here. Give one of the folders by name")
     for f in FOLDERS:
         if name.lower().rstrip("s")==f.lower().rstrip("s"):
             return known(f)
@@ -171,6 +149,12 @@ def folder(name):
     if not any(real==Path(os.path.realpath(r)) or Path(os.path.realpath(r)) in real.parents for r in roots()):
         raise ValueError("Only the user's own folders can be tidied: "+", ".join(FOLDERS))
     return real
+
+
+def apart(info):
+    """'hidden' for what belongs to the system or leads somewhere else, 'online' for what is kept only online."""
+    windows,mac = getattr(info,"st_file_attributes",0),getattr(info,"st_flags",0)
+    return "hidden" if windows&0x406 or mac&0x8000 or stat.S_ISLNK(info.st_mode) else "online" if windows&0x401000 or mac&0x40000000 else ""
 
 
 def pick(place,has=(),kinds=(),older=0,deep=False,most=5000,until=None):
@@ -192,9 +176,9 @@ def pick(place,has=(),kinds=(),older=0,deep=False,most=5000,until=None):
                 continue
             try:
                 info = e.stat(follow_symlinks=False)
-                if until and info.st_file_attributes&0x401000:
+                if until and apart(info)=='online':
                     continue                             # weighing: kept only online, so it takes no space here
-                if info.st_file_attributes&0x406:        # hidden, system, or a link to somewhere else
+                if apart(info)=='hidden':       # hidden, system, or a link to somewhere else
                     continue
                 if e.is_dir(follow_symlinks=False):
                     if deep:
@@ -217,55 +201,14 @@ def free(place,name,taken):
     return path
 
 
-def carry(pairs):
-    """Move each file to its own new place. Nothing is overwritten. Returns the pairs that went."""
-    api = c.WinDLL("shell32").SHFileOperationW
-    api.argtypes = [c.POINTER(Operation)]
-    for i in range(0,len(pairs),200):
-        some = pairs[i:i+200]
-        job = Operation(what=1,source="\0".join(a for a,_ in some)+"\0",target="\0".join(b for _,b in some)+"\0",flags=0x1|0x40|0x10|0x8|0x400|0x4|0x200)
-        api(c.byref(job))
-    return [(a,b) for a,b in pairs if not os.path.lexists(a) and os.path.lexists(b)]
-
-
 def shift(paths,target=None):
     """Move files to a folder, or to the Recycle Bin. Nothing is overwritten or lost for good. Returns [(old, new)] of those that went."""
     if target:
         Path(target).mkdir(parents=True,exist_ok=True)
         taken = set()
         return carry([(p,free(str(target),os.path.basename(p),taken)) for p in paths])
-    api = c.WinDLL("shell32").SHFileOperationW
-    api.argtypes = [c.POINTER(Operation)]
-    for i in range(0,len(paths),200):
-        # Undo kept, no questions. 0x4000 asks first if a file is too big for the bin.
-        job = Operation(what=3,source="\0".join(paths[i:i+200])+"\0",flags=0x40|0x10|0x400|0x4|0x4000)
-        api(c.byref(job))
+    discard(paths)
     return [(p,None) for p in paths if not os.path.lexists(p)]
-
-
-def binned(drive):
-    """{old path: (when, note, file)} of what lies in this user's Recycle Bin on a drive, the newest of each."""
-    found = {}
-    try:
-        rooms = [e.path for e in os.scandir(drive+"\\$Recycle.Bin") if e.is_dir()]
-    except OSError:
-        return found
-    for room in rooms:
-        try:
-            notes = [e.path for e in os.scandir(room) if e.name.startswith("$I")]
-        except OSError:
-            continue            # another person's
-        for note in notes:
-            try:
-                raw = Path(note).read_bytes()
-                kind,_,when = struct.unpack_from("<qqq",raw)
-                old = raw[28 if kind==2 else 24:].decode("utf-16le").split("\0")[0]
-            except (OSError,ValueError,struct.error):
-                continue
-            file = os.path.join(room,"$R"+os.path.basename(note)[2:])
-            if os.path.lexists(file) and when>found.get(old.lower(),(0,))[0]:
-                found[old.lower()] = when,note,file
-    return found
 
 
 past = []           # what shift() did lately, newest last, so it can be undone
@@ -273,31 +216,5 @@ past = []           # what shift() did lately, newest last, so it can be undone
 
 def back(went):
     """Undo a shift(). Files go back where they were, unless something else has that name now. Returns how many came back."""
-    pairs,notes,bins = [],{},{}
-    for old,new in went:
-        if os.path.lexists(old):
-            continue
-        if new is None:
-            drive = os.path.splitdrive(old)[0]
-            if drive not in bins:
-                bins[drive] = binned(drive)
-            hit = bins[drive].get(old.lower())
-            if not hit:
-                continue
-            new = hit[2]
-            notes[new] = hit[1]
-        if os.path.lexists(new):
-            pairs.append((new,old))
-    if notes:
-        done = []
-        for new,old in pairs:
-            try:
-                Path(old).parent.mkdir(parents=True,exist_ok=True)
-                os.rename(new,old)
-                os.unlink(notes[new])
-                c.windll.shell32.SHChangeNotify(0x2,0x5,c.c_wchar_p(old),None)
-                done.append(old)
-            except OSError:
-                continue
-        return len(done)
-    return len(carry(pairs))
+    pairs = [(new,old) for old,new in went if new and os.path.lexists(new) and not os.path.lexists(old)]
+    return len(carry(pairs))+recover([old for old,new in went if new is None and not os.path.lexists(old)])

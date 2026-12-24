@@ -50,9 +50,9 @@ class Speaking(unittest.TestCase):
     def setUp(self):
         Box.made = []
         self.line,self.plain = Line(),[]
-        def windows(reply,parts,kept):
+        def windows(reply,parts,kept,holding):
             self.plain += [x[2] for x in parts]
-        for p in (patch.object(aloud,"Speaker",Box),patch.object(aloud,"windows",windows),patch.object(aloud,"mouth",lambda:(None,None,"river")),patch.object(aloud,"note",lambda *_:None)):
+        for p in (patch.object(aloud,"Speaker",Box),patch.object(aloud,"builtin",windows),patch.object(aloud,"mouth",lambda:(None,None,"river")),patch.object(aloud,"note",lambda *_:None)):
             p.start()
             self.addCleanup(p.stop)
         aloud.wire = self.line
@@ -208,7 +208,7 @@ class Boxes(unittest.TestCase):
         for p in (patch.object(N,"FILE",Path(tempfile.mkdtemp())/"n.json"),patch("vault.load",lambda *_:None),patch("vault.save",lambda *_:None),patch.object(aloud,"grow"),patch.object(aloud,"say")):
             p.start()
             self.addCleanup(p.stop)
-        desktop.aware()
+        desktop.system.aware()
         self.root = tk.Tk()
         self.app = desktop.Desktop(self.root)
         self.addCleanup(self.app.close)
@@ -394,14 +394,14 @@ class Sense(unittest.TestCase):
         for words,more in (("make it dark","more"),("open bluetooth settings",None),("open settings and turn on dark mode","more")):
             a = self.agent()
             a.words,a.outcome,a.settle = words,None,lambda *_:None
-            with patch.object(A.H,"windows",return_value=[]),patch.object(A.c.windll.shell32,"ShellExecuteW",return_value=42):
+            with patch.object(A.H,"windows",return_value=[]),patch.object(A.system,"start",return_value=True):
                 a.do_setting({"page":"dark mode"})
             self.assertEqual(a.outcome,more,words)
 
     def test_waiting_ends_when_nothing_moves(self):
         a = self.agent()
         still = A.Image.new("RGB",(200,200))
-        with patch.object(A.H,"bounds",return_value=(0,0,200,200)),patch.object(A,"clip",lambda b:b),patch.object(A.u,"IsWindow",return_value=True),patch.object(A.ImageGrab,"grab",return_value=still):
+        with patch.object(A.H,"bounds",return_value=(0,0,200,200)),patch.object(A,"clip",lambda b:b),patch.object(A.u,"IsWindow",return_value=True),patch.object(A.H,"grab",return_value=still):
             began = time.monotonic()
             a.steady(5,.2)
             self.assertLess(time.monotonic()-began,1)

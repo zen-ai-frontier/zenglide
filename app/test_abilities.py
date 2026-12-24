@@ -183,10 +183,10 @@ class Finding(unittest.TestCase):
                 F.read(self.at/name)
 
     def test_programs_are_shown_not_run(self):
-        with patch.object(F,"reveal") as reveal,patch.object(F.c,"windll") as win:
+        with patch.object(F,"reveal") as reveal,patch.object(F.system,"start") as start:
             self.assertFalse(F.show(str(self.at/"tool.exe")))
             reveal.assert_called_once()
-            win.shell32.ShellExecuteW.assert_not_called()
+            start.assert_not_called()
 
     def test_only_found_files_can_be_opened(self):
         a = A.Agent(Mock(),"m",Mock())
@@ -235,20 +235,21 @@ class Summoning(unittest.TestCase):
         event = S.claim(name)
         self.assertIsNotNone(event)
         calls = []
-        with patch.object(S,"KEYS",{}):
+        with patch("hotkey.KEYS",{}):
             s = S.Summon(calls.append,event)
             self.assertIsNone(S.claim(name))
             time.sleep(.3)
             s.close()
-            s.keys.join(1)
+            if os.name=="nt":
+                s.keys.join(1)
+                self.assertFalse(s.keys.is_alive())
         self.assertEqual(calls,["show"])
-        self.assertFalse(s.keys.is_alive())
 
 
 class Dock(unittest.TestCase):
     def setUp(self):
         import desktop
-        desktop.aware()
+        desktop.system.aware()
         self.root = tk.Tk()
         self.app = desktop.Desktop(self.root)
         self.addCleanup(self.app.close)
@@ -273,6 +274,19 @@ class Dock(unittest.TestCase):
         self.pump(.8)
         self.assertFalse(p.gone_out)
         self.assertIsNone(o.last)
+
+    def test_quick_flights_share_one_timer(self):
+        """Where a timer moves the pointer, each flight must not leave another one running."""
+        import pointer
+        flyer = self.app.overlay.pointer
+        with patch.object(pointer.system,"THREADED",False),patch.object(flyer,"on",return_value=True) as on:
+            for i in range(30):
+                flyer.fly(100,100,300+i,300)
+            on.reset_mock()
+            self.pump(.2)
+            self.assertLess(on.call_count,40)
+        self.pump(.1)
+        self.assertIsNone(flyer.timer)
 
     def test_flights_never_lock_the_window(self):
         """Many flights cut short by the next one. A lock between the two threads would hang here."""

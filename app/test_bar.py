@@ -1,4 +1,5 @@
 """Packaged interface, generated signals and mocked replies only."""
+import os
 import pretend  # noqa: F401  before anything that looks for the user's folder
 import sys,time,statistics,unittest
 from pathlib import Path
@@ -6,7 +7,8 @@ from unittest.mock import Mock,patch
 import tkinter as tk
 
 sys.path.insert(0,str(Path(__file__).resolve().parent/"dist/Zenglide.pyzw"))
-from desktop import Desktop,USER,aware
+from system import aware
+from desktop import Desktop,USER
 from bar import dock
 
 
@@ -25,7 +27,8 @@ class Layout(unittest.TestCase):
     def test_every_word_of_any_answer(self):
         from answers import wrap
         from PIL import ImageFont
-        font = ImageFont.truetype("segoeui.ttf",18)
+        import system
+        font = ImageFont.truetype(system.REGULAR,18)
         for text in ("Short.","word "*200,"字"*300,"https://example.com/"+"a"*400,"One line\nand another","W"*980,"A multilingual test 中文 café 🌊 "*32,""):
             lines = wrap(text,font,330)
             self.assertEqual("".join("".join(x) for _,x in lines).replace(" ",""),"".join(text.split()))
@@ -83,7 +86,7 @@ class Bar(unittest.TestCase):
         with patch.object(app.voice,"start") as talk:
             self.click(*p.circle_at())
             self.assertEqual(talk.call_count,1)
-            self.pump(.7)                   # The bar opens out. Then the next button is where it will stay.
+            self.pump(1.5)                  # The bar opens out. Then the next button is where it will stay.
             self.click(*p.slot(p.buttons["mic"]))
             self.assertEqual(talk.call_count,2)
             self.pump(.7)
@@ -203,7 +206,7 @@ class Bar(unittest.TestCase):
             tell.assert_called_once_with(p.tries[0][0])
         with patch("shortcut.place",return_value=Path("nowhere")),patch("shortcut.add") as add:
             p.menu()
-            self.assertEqual([i[0] for i in p.items],["Settings","What you can say","History","Add to Start menu","Hide","Quit"])
+            self.assertEqual([i[0] for i in p.items],["Settings","What you can say","History",{"nt":"Add to Start menu","darwin":"Add to Applications"}.get("nt" if os.name=="nt" else sys.platform,"Add to apps menu"),"Hide","Quit"])
             p.pin()
             add.assert_called_once()
 
@@ -263,6 +266,7 @@ class Bar(unittest.TestCase):
         self.assertEqual(opened,["What you can say"])
         self.assertIsNone(p.hit(p.drop_box()[0]+1,p.drop_box()[3]+50))
 
+    @unittest.skipUnless(os.name=="nt","tests the way Windows does it")
     def test_sign_by_the_clock(self):
         import tray
         from mark import icon
@@ -280,13 +284,14 @@ class Bar(unittest.TestCase):
         app.called("menu")
         self.assertEqual((p.tucked,p.menu_open),(False,True))
 
+    @unittest.skipIf(sys.platform=="darwin","a Mac has no entries, only the app itself")
     def test_start_menu_entry(self):
         import shortcut,tempfile
         with tempfile.TemporaryDirectory(prefix="auro é ") as room:
             file = Path(room)/"Zenglide.lnk"
             shortcut.add(sys.executable,'-E -P "x y"',where=file)
             raw = file.read_bytes()
-            self.assertIn('-E -P "x y"'.encode("utf-16le"),raw)
+            self.assertIn('-E -P "x y"'.encode("utf-16le" if os.name=="nt" else "ascii"),raw)
 
     def test_marks(self):
         o = self.app.overlay

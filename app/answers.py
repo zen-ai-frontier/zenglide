@@ -2,25 +2,23 @@
 
 The next answer comes where the last box was left. A docked one waits as a small tab until it is wanted again.
 """
-import ctypes as c
 import math
-from ctypes import wintypes as wt
 import re
 import time
 import tkinter as tk
 from PIL import Image,ImageChops,ImageDraw,ImageFont
 import aloud
 from faults import note
-from mark import icons
+from mark import glyph as draw_sign,icons
 import notes
+import system
 from panel import INK,Panel,Spring,liquid,nine,slab
-from pointer import Surface
+from layers import Surface
 
 WIDTH,VIEW,PAD,GAP = 312,330,18,14      # a box, the most it grows to, the room for its shadow, and the space to the screen's edge
 TAB = 38
 BARS = 66                               # the grey lines that stand for an answer on its way
 MOST = 5                                # boxes at once, docked ones too
-u = c.windll.user32
 stamp = Panel.stamp
 
 
@@ -50,20 +48,19 @@ class Box:
         self.home = home
         p = home.px
         self.W,self.H = p(WIDTH+2*PAD),p(VIEW+2*PAD)
-        win = self.win = tk.Toplevel(home.root)
+        win = self.win = tk.Toplevel(home.root,**system.look(home.root))
         win.withdraw()
         win.overrideredirect(True)
         win.attributes("-topmost",True)
         win.configure(bg="black")
         win.geometry(f"{self.W}x{self.H}+-20000+-20000")         # made out of sight
         win.update_idletasks()
-        hwnd = u.GetAncestor(win.winfo_id(),2)
-        u.SetWindowLongW(hwnd,-20,u.GetWindowLongW(hwnd,-20)|0x08000080)    # Never takes the keyboard from the app in use.
+        system.aside(system.frame(win))
         win.deiconify()
         win.update_idletasks()
         self.surface = Surface(win,self.W,self.H)
         self.hwnd = self.surface.hwnd
-        u.SetWindowLongW(self.hwnd,-20,u.GetWindowLongW(self.hwnd,-20)|0x08000080)
+        system.aside(self.hwnd)
         self.away()
         self.x,self.y = Spring(0,330,31),Spring(0,330,31)       # the box itself, without its shadow
         self.tall = Spring(80,380,36)
@@ -169,7 +166,7 @@ class Box:
         self.show.goal = 1.
         self.drawn = None
         self.frame(0)
-        u.SetWindowPos(self.hwnd,c.c_void_p(-1),0,0,0,0,0x13)
+        system.top(self.hwnd)
         self.run()
 
     def close(self):
@@ -446,26 +443,21 @@ class Answers:
     def __init__(self,root,w,h,*,area=None,scale=None):
         self.root = root
         if area is None:
-            rect = wt.RECT()
-            area = (0,0,w,h)
-            if u.SystemParametersInfoW(48,0,c.byref(rect),0):
-                area = rect.left,rect.top,rect.right,rect.bottom
+            area = system.desk() or (0,0,w,h)
         self.area = area
         x,y,right,bottom = area
-        self.scale = min(scale or root.winfo_fpixels("1i")/96,(right-x)/(WIDTH+2*GAP+8),(bottom-y)/(VIEW+2*GAP+8))
+        self.scale = min(scale or system.scale(root),(right-x)/(WIDTH+2*GAP+8),(bottom-y)/(VIEW+2*GAP+8))
         p = self.px
-        self.font = ImageFont.truetype("segoeui.ttf",p(14.5))
-        self.large = ImageFont.truetype("seguisb.ttf",p(16.5))
-        self.little = ImageFont.truetype("segoeui.ttf",p(12.5))
+        self.font = ImageFont.truetype(system.REGULAR,p(14.5))
+        self.large = ImageFont.truetype(system.BOLD,p(16.5))
+        self.little = ImageFont.truetype(system.REGULAR,p(12.5))
         self.icon_font = icons(p(16)*4)
         self.slab = slab(p(WIDTH),p(80),p(16),p(PAD),"#181c24","#12151b")
         self.cache = {}
         self.boxes = []
         self.unwanted = ""                      # an answer the user closed while it was still being written
         self.writing = lambda:False             # whether more of the answer is on its way
-        moves = wt.BOOL(True)
-        u.SystemParametersInfoW(0x1042,0,c.byref(moves),0)
-        self.lively = bool(moves.value)
+        self.lively = system.lively()
         self.dead = False
         if root is not None:
             root.bind("<Destroy>",self.end,add="+")
@@ -508,7 +500,7 @@ class Answers:
         if key not in self.cache:
             n = self.px(16)*4
             mask = Image.new("L",(n,n))
-            ImageDraw.Draw(mask).text((n/2,n/2),glyph,font=self.icon_font,fill=255,anchor="mm")
+            draw_sign(ImageDraw.Draw(mask),n/2,glyph,self.icon_font,255)
             layer = Image.new("RGBA",(size,size),color)
             layer.putalpha(mask.resize((size,size),Image.Resampling.LANCZOS))
             self.cache[key] = layer

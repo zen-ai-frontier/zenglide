@@ -7,8 +7,8 @@ import json
 import os
 from pathlib import Path
 import socket
-import subprocess
 import sys
+import system
 import time
 
 FILE = Path.home()/".zenglide"/"door.json"
@@ -62,17 +62,9 @@ class Line:
         self.sock,self.file = sock,file
 
     def wake(self):
-        exe = Path(sys.executable)
-        args = [str(exe)] if exe.stem.lower()=="zenglide" else [str(exe.with_name("pythonw.exe")),"-E","-P",str(Path(sys.argv[0]).resolve())]
         env = {k:v for k,v in os.environ.items() if k!=FLAG}
         # On its own, so closing Claude or ChatGPT does not take Zenglide with it.
-        for flags in (0x01000208,0x208):
-            try:
-                subprocess.Popen(args,env=env,creationflags=flags,close_fds=True,cwd=str(Path.home()),
-                                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                return
-            except OSError:
-                pass
+        system.alone(system.me(),env)
 
     def open(self):
         until,woken = time.monotonic()+25,False

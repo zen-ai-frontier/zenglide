@@ -34,6 +34,7 @@ from microphone import Stream
 from pointer import artwork
 from spoken import rms_dbfs
 import vault
+import system
 
 HOST = brain.OpenRouter.host
 CAP = 10            # dollars offered as the limit of a new key. The user can change it on OpenRouter's page
@@ -457,7 +458,7 @@ class Account(Card):
             self.text(hint,72,y-23,12.5,SOFT,wide=376)
         self.picture(self.slab(380,46,13,FIELD,LINE),70,y)
         entry = tk.Entry(self.canvas,show="•" if secret else "",relief="flat",bd=0,bg=FIELD,fg=INK,insertbackground="#b9c4dc",exportselection=False,
-                         font=("Segoe UI",-p(15)),highlightthickness=0,selectbackground="#3a4152")
+                         font=(system.FACE,-p(15)),highlightthickness=0,selectbackground="#3a4152")
         if secret:
             for event in ("<<Copy>>","<<Cut>>"):
                 entry.bind(event,lambda _:"break")
@@ -846,7 +847,7 @@ class Account(Card):
     def typed(self,event):
         if not self.recording or event.keysym in ("Control_L","Control_R","Shift_L","Shift_R","Alt_L","Alt_R","Win_L","Win_R"):
             return None
-        wrong = None if event.keysym=="Escape" else self.app.rekey(summon.spelled(event.keycode,summon.held()))
+        wrong = None if event.keysym=="Escape" else self.app.rekey(summon.spelled(event.keycode,summon.held(),event.keysym))
         if wrong:
             self.note_(wrong,WARN)
             return "break"

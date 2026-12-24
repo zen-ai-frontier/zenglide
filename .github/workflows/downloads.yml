@@ -1,0 +1,57 @@
+name: Mac and Linux test downloads
+on:
+  push: {tags: [mac-linux-test*]}
+permissions: {contents: read}
+jobs:
+  mac:
+    strategy: {matrix: {os: [macos-15, macos-15-intel]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install -q pillow pyinstaller pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa pyobjc-framework-UniformTypeIdentifiers && pip install -q --no-deps sherpa-onnx-core==2.0.4
+      - run: python build.py --portable
+        working-directory: app
+      - name: It opens
+        run: |
+          mkdir t; ditto -x -k app/dist/Zenglide-Mac-*.zip t
+          (t/Zenglide/Zenglide.app/Contents/MacOS/Zenglide --smoke; echo $? > code.txt) & 
+          for i in $(seq 1 60); do [ -s code.txt ] && break; sleep 1; done
+          [ "$(cat code.txt)" = 0 ]
+      - uses: actions/upload-artifact@v4
+        with: {name: "download-${{ matrix.os }}", path: "app/dist/Zenglide-*", if-no-files-found: error}
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb xfwm4 at-spi2-core dbus-x11 pulseaudio espeak-ng gnome-keyring libxss1 libxtst6 libxcomposite1 x11-utils > /dev/null
+      - run: pip install -q pillow jeepney pyinstaller && pip install -q --no-deps sherpa-onnx-core==2.0.4
+      - run: python build.py --portable
+        working-directory: app
+      - name: It opens
+        shell: bash
+        run: |
+          mkdir t; tar xzf app/dist/Zenglide-Linux-x64.tar.gz -C t
+          cat > in.sh <<'X'
+          echo -n "x" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+          xfwm4 --compositor=on --vblank=off > /dev/null 2>&1 & sleep 2
+          env -u LD_LIBRARY_PATH -u pythonLocation PATH=/usr/bin:/bin timeout 60 t/Zenglide/Zenglide --smoke
+          X
+          xvfb-run -a -s "-screen 0 1600x1000x24 +extension Composite" dbus-run-session -- bash in.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: download-linux, path: "app/dist/Zenglide-*", if-no-files-found: error}
+  publish:
+    needs: [mac, linux]
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {path: files, merge-multiple: true}
+      - run: ls -l files && gh release create "$GITHUB_REF_NAME" files/* --prerelease --latest=false --title "Zenglide for Mac and Linux (test version)" --notes-file docs/MAC-LINUX-TEST.md
+        env: {GH_TOKEN: "${{ github.token }}"}

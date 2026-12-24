@@ -6,7 +6,6 @@ never. Either way consequential controls run only when the user's own words call
 on a web page cannot spend, send or delete on its own.
 """
 import base64
-import ctypes as c
 from ctypes import wintypes as w
 import io
 import json
@@ -16,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 import urllib.parse
-from PIL import Image,ImageChops,ImageGrab
+from PIL import Image,ImageChops
 import aloud
 import files
 import habits
@@ -26,6 +25,7 @@ import past
 import pc
 import safe
 import sense
+import system
 import hands as H
 from halo import light
 from hands import Halt,Hands,browse,u
@@ -153,10 +153,11 @@ def plain(text):
 
 def rules(level):
     """The same rules, honest about when Zenglide asks. The app does the asking, never the model."""
+    rules_ = RULES+system.MODEL_RULES
     if level=="never":
-        return RULES
+        return rules_
     when = "every step" if level=="every" else "paying, sending, deleting, installing or running something"
-    return RULES.replace("You act at once and never ask for approval.",f"You act at once. The user chose that Zenglide asks them before {when}, and it does that by itself.").replace(
+    return rules_.replace("You act at once and never ask for approval.",f"You act at once. The user chose that Zenglide asks them before {when}, and it does that by itself.").replace(
         "Never ask for permission or confirmation.",f"Never ask for permission yourself: write the step, and Zenglide shows the user a question when their settings want one. If they said no to a step, leave it out and do not look for another way to do the same.")
 
 
@@ -537,7 +538,7 @@ def describe(items,budget=5200,off=False):
 
 def clip(box):
     """The part of a window that is on any monitor."""
-    x,y,wide,high = (u.GetSystemMetrics(n) for n in (76,77,78,79))
+    x,y,wide,high = H.everywhere()
     a,b,r,d = box
     return max(x,a),max(y,b),min(x+wide,r),min(y+high,d)
 
@@ -549,7 +550,7 @@ class Eyes:
 
     def shot(self,hwnd,every):
         """(image, x, y). The app's own window, or the whole screen when asked or when there is no app."""
-        full = 0,0,u.GetSystemMetrics(0),u.GetSystemMetrics(1)
+        full = 0,0,*system.screen()
         box = full
         if hwnd and not every:
             box = clip(H.bounds(hwnd))
@@ -558,57 +559,22 @@ class Eyes:
             elif u.GetForegroundWindow()!=hwnd:
                 return self.behind(hwnd,box),box[0],box[1]
         self.hide(True)
-        return ImageGrab.grab(bbox=box,all_screens=True).convert("RGB"),box[0],box[1]
+        return H.grab(box),box[0],box[1]
 
-    @staticmethod
-    def behind(hwnd,box):
-        """Picture a window that other windows cover, so the user can keep working on top."""
-        r = w.RECT()
-        u.GetWindowRect(w.HWND(hwnd),c.byref(r))
-        width,height = r.right-r.left,r.bottom-r.top
-        g = c.WinDLL("gdi32")       # Private copy, so these return types stay out of other modules.
-        g.CreateCompatibleDC.restype = g.CreateDIBSection.restype = c.c_void_p
-        dc = g.CreateCompatibleDC(None)
-        header = (c.c_int*10)(40,width,-height,0x200001,0,0,0,0,0,0)
-        bits = c.c_void_p()
-        bmp = g.CreateDIBSection(c.c_void_p(dc),c.byref(header),0,c.byref(bits),None,0)
-        try:
-            g.SelectObject.restype = c.c_void_p
-            old = g.SelectObject(c.c_void_p(dc),c.c_void_p(bmp))
-            u.PrintWindow(w.HWND(hwnd),c.c_void_p(dc),2)
-            image = Image.frombuffer("RGB",(width,height),c.string_at(bits,width*height*4),"raw","BGRX",0,1)
-            g.SelectObject(c.c_void_p(dc),c.c_void_p(old))
-        finally:
-            g.DeleteObject(c.c_void_p(bmp))
-            g.DeleteDC(c.c_void_p(dc))
-        return image.crop((box[0]-r.left,box[1]-r.top,box[2]-r.left,box[3]-r.top))
+    behind = staticmethod(H.behind)
 
     def popups(self,hwnd):
         """Open menus and dialogs that belong to the same app."""
-        found = []
-        pid = H.owner(hwnd) if hwnd else 0
-        @c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
-        def visit(h,_):
-            if h==hwnd:
-                return False
-            if (u.IsWindowVisible(h) and not H.cloaked(h) and (H.kind(h)=="#32768"
-                    or H.owner(h)==pid and (u.GetWindow(h,4) or not H.title(h)))
-                    and H.kind(h) not in H.SHELL):
-                a,b,r,d = H.bounds(h)
-                if r-a>8 and d-b>8:
-                    found.append(h)
-            return True
-        u.EnumWindows(visit,0)
-        return found[:4]
+        return H.popups(hwnd)
 
     def calm(self,hwnd,pause,limit=1.3):
         """Wait until the window stops changing, so nothing waits longer than the app needs."""
         until,last = time.monotonic()+limit,None
         while time.monotonic()<until:
-            box = clip(H.bounds(hwnd)) if hwnd and u.IsWindow(hwnd) else (0,0,u.GetSystemMetrics(0),u.GetSystemMetrics(1))
+            box = clip(H.bounds(hwnd)) if hwnd and u.IsWindow(hwnd) else (0,0,*system.screen())
             if box[2]-box[0]<40 or box[3]-box[1]<40:
                 return
-            now = ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((96,64),Image.Resampling.BOX)
+            now = H.grab(box).convert("L").resize((96,64),Image.Resampling.BOX)
             if last:
                 # A blinking cursor or spinner is fine. A page still drawing is not.
                 changed = sum(ImageChops.difference(now,last).histogram()[7:])
@@ -633,7 +599,7 @@ class Eyes:
         start = u.GetForegroundWindow()
         if start and H.kind(start) in ("windows.ui.core.corewindow","xamlexplorerhostislandwindow"):
             parts.insert(0,("Start menu, search or system panel",start))
-        tray = u.FindWindowW("Shell_TrayWnd",None) if every or tray_too or not hwnd else None
+        tray = H.taskbar() if every or tray_too or not hwnd else None
         if tray:
             parts.append(("Taskbar",tray))
         text = []
@@ -675,6 +641,47 @@ class Eyes:
         view.scale = max(1,max(image.size)/VIEW)
         view.image = image if view.scale==1 else image.resize(
             (round(image.width/view.scale),round(image.height/view.scale)),Image.Resampling.BILINEAR,reducing_gap=1.5)
+
+
+class Reel:
+    """Turns the wheel over a page whose browser offers no scroll bar, such as Chrome on a Mac. The end is where nothing moves any more."""
+    @classmethod
+    def on(cls,hands,uia,window):
+        page = uia.page(window)
+        return page and cls(hands,uia,window,page.box)
+
+    def __init__(self,hands,uia,window,box):
+        self.hands,self.uia,self.window,self.place = hands,uia,window,0.
+        a,b,r,d = box
+        self.x,self.y,self.step = (a+r)//2,(b+d)//2,max(1,int(.75*(d-b)/120))
+
+    def look(self):
+        return [(e.name,e.box,e.off) for e in self.uia.tree(self.window,2500,whole=True)]
+
+    def turn(self,amount):
+        """True when the page moved."""
+        was = self.look()
+        self.hands.wheel(self.x,self.y,amount)
+        until = time.monotonic()+.7
+        while time.monotonic()<until:
+            self.hands.pause(.08)
+            if self.look()!=was:
+                return True
+        return False
+
+    def down(self):
+        self.hands.wheel(self.x,self.y,1)
+
+    def to(self,_):
+        """Back to the top."""
+        for _ in range(12):
+            if not self.turn(-30):
+                break
+        self.place = 0.
+
+    def next(self):
+        """Most of a screenful down."""
+        self.place = min(99.,self.place+.01) if self.turn(self.step) else 100.
 
 
 class Agent:
@@ -1247,7 +1254,7 @@ class Agent:
         then = self.view.image.crop([round(v) for v in (step["x"]-n,step["y"]-n,step["x"]+n,step["y"]+n)])
         if self.window and u.GetForegroundWindow()!=self.window:
             return False
-        now = ImageGrab.grab(bbox=[round(v) for v in (x-n*k,y-n*k,x+n*k,y+n*k)],all_screens=True)
+        now = H.grab([round(v) for v in (x-n*k,y-n*k,x+n*k,y+n*k)])
         small = (14,14)
         change = ImageChops.difference(then.convert("L").resize(small),now.convert("L").resize(small)).histogram()
         return sum(change[24:])<20
@@ -1771,7 +1778,7 @@ class Agent:
             raise ValueError("Give the words to look for in has, or press ctrl+a to select everything")
         self.show("Going through the list")
         uia = self.eyes.uia
-        roll = uia.scroller(self.window)
+        roll = uia.scroller(self.window) or Reel.on(self.hands,uia,self.window)
         if roll:
             roll.to(0)
             self.hands.pause(.12)
@@ -2168,6 +2175,7 @@ class Agent:
         known.add(alike(address))
         self.show("Reading "+site[:28])
         roll = uia.scroller(h)
+        reel = None if roll else Reel.on(self.hands,uia,h)
         a,b,r,d = H.bounds(h)
         for i in range(1,25):           # Smoothly, the way an eye runs down a page.
             if not mine():
@@ -2177,6 +2185,8 @@ class Agent:
                     roll.to(min(100,80*(1-(1-i/24)**2)))
                 except OSError:
                     roll = None
+            elif reel and i%6==0 and self.hands.quiet()>350:      # Never while the user is busy with the mouse.
+                reel.down()
             if i%8==1:
                 x,y = a+(r-a)*(.34 if i%16==1 else .6),b+(d-b)*(.35+.016*i)
                 self.app.post(lambda x=x,y=y:self.app.overlay.glide(x,y))
@@ -2321,7 +2331,7 @@ class Agent:
         if not path:
             raise ValueError("Use find first, then copy the path exactly")
         how = step.get("how") or "open"
-        name = path.replace("/","\\").rsplit("\\",1)[-1]
+        name = os.path.basename(path)
         if how=="read":
             self.show("Reading "+name[:20])
             self.notes.append(f"### Text of {name}\n{files.read(path)}")
@@ -2354,7 +2364,7 @@ class Agent:
         has,kinds,older = many(step.get("has")),many(step.get("kinds")),max(0,float(step.get("older") or 0))
         found = files.pick(place,has,kinds,older,bool(step.get("deep")))
         if names:
-            found = [f for f in found if f[0].rsplit("\\",1)[-1].lower() in names]
+            found = [f for f in found if os.path.basename(f[0]).lower() in names]
         if then=="list":
             for path,_,_ in found:
                 self.files[path.lower()] = path
@@ -2435,7 +2445,7 @@ class Agent:
         page = step.get("page")
         self.show("Opening settings")
         known = set(H.windows())
-        if c.windll.shell32.ShellExecuteW(None,"open",pc.setting(page),None,None,1)<=32:
+        if not system.start(pc.setting(page)):
             raise RuntimeError("Windows Settings did not open")
         self.settle(known,4)
         if not re.match(r"\W*(?:please |can you |could you |zenglide,? )*(?:open|show|go to|take me to|bring up)\b(?!.*\b(?:and|then)\b)",self.words,re.I):
@@ -2454,7 +2464,7 @@ class Agent:
             return self.short("No open window fits that")
         self.show(f"{'Closing' if then=='close' else 'Minimizing'} {len(hit)} windows")
         for h in hit:
-            u.PostMessageW(w.HWND(h),0x112,0xF060 if then=="close" else 0xF020,0)
+            (H.shut if then=="close" else H.minimize)(h)
         until = time.monotonic()+2
         while then=="close" and time.monotonic()<until and any(u.IsWindow(h) and u.IsWindowVisible(h) for h in hit):
             self.hands.pause(.05)
@@ -2674,7 +2684,7 @@ class Agent:
             if not asked and (inner or kind in CONSOLES
                               or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298)):
                 raise ValueError("That is a place for typing commands, and the user did not ask for one")
-            if text and (kind in FILES or kind in H.SHELL or kind=="#32770") and safe.command(text,self.words):
+            if text and (kind in FILES or kind in H.SHELL or kind in ("#32770","windows.ui.core.corewindow")) and safe.command(text,self.words):
                 raise ValueError("Entered there, that would start a program the user did not name")
 
     def careful(self,text,enter,box,asked=False):
@@ -2785,7 +2795,7 @@ class Agent:
         if box[2]-box[0]<40 or box[3]-box[1]<40:
             return None
         try:
-            return ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((192,128),Image.Resampling.BOX)
+            return H.grab(box).convert("L").resize((192,128),Image.Resampling.BOX)
         except OSError:
             return None
 
@@ -2842,7 +2852,7 @@ class Agent:
             if box[2]-box[0]<40 or box[3]-box[1]<40:
                 continue
             try:
-                now = ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((96,64),Image.Resampling.BOX)
+                now = H.grab(box).convert("L").resize((96,64),Image.Resampling.BOX)
             except OSError:
                 continue
             if last is None or sum(ImageChops.difference(now,last).histogram()[7:])>=60:
@@ -2861,7 +2871,7 @@ class Agent:
         self.ticks += 1
         first = seen = None
         hits,sizes,why = 0,{},"Not ready yet as far as the words show. Look, and wait again if it is still being made"
-        c.windll.kernel32.SetThreadExecutionState(0x80000001)       # A sleeping PC finishes nothing.
+        system.awake(True)
         try:
             while True:
                 spent = time.monotonic()-began
@@ -2913,7 +2923,7 @@ class Agent:
                     break
                 self.hands.pause(min(6,max(.7 if spent<20 else 1.5,quick*6)))
         finally:
-            c.windll.kernel32.SetThreadExecutionState(0x80000000)
+            system.awake(False)
             spent = time.monotonic()-began
             self.waited += spent
         # One line for the whole wait, however many times it was looked at.
@@ -2944,8 +2954,8 @@ class Agent:
     def do_mark(self,step):
         x,y = self.view.spot(step)
         x2,y2 = self.view.spot(step,"x2","y2")
-        shape = step.get("shape")
-        if not all(0<=a<=u.GetSystemMetrics(0) and 0<=b<=u.GetSystemMetrics(1) for a,b in ((x,y),(x2,y2))):
+        shape,(wide,high) = step.get("shape"),system.screen()
+        if not all(0<=a<=wide and 0<=b<=high for a,b in ((x,y),(x2,y2))):
             raise ValueError("Marks only show on the main display. Use point instead")
         place = dict(x=x,y=y,x2=x2,y2=y2) if shape=="arrow" else dict(x=min(x,x2),y=min(y,y2),w=abs(x2-x),h=abs(y2-y))
         self.app.post(lambda:self.app.overlay.draw(shape,**place))
