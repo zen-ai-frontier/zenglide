@@ -37,6 +37,10 @@ class Service:
     chat,models = "/v1/chat/completions","/v1/models"
     speech = None               # where sound goes, if it can turn that into words
     hears = ""                  # with this model
+    mouth = None                # where words go, if it can say them out loud
+    says = ""                   # with this model
+    price = 0.                  # dollars a letter, where the service does not tell
+    voices = {}                 # its own names for ours
     looks = False               # whether it can search the web in the background
     keys = ""                   # the page where people get a key
     money = ""                  # and where they see what they spend
@@ -119,6 +123,9 @@ class Service:
     def ears(self,names):
         return self.hears
 
+    def speak(self,text,voice):
+        return {"model":self.says,"input":text,"voice":self.voices.get(voice) or next(iter(self.voices.values())),"response_format":"pcm"}
+
     # ---- looking things up ---------------------------------------------------------
 
     def search(self,question,brief,deep):
@@ -138,6 +145,11 @@ class OpenRouter(Service):
     quick,careful = ("anthropic/claude-haiku-5.5",),("anthropic/claude-sonnet-5.6",)
     searcher = "perplexity/sonar"       # searches and answers in about two seconds
     copies = 2
+    mouth,says,price = "/api/v1/audio/speech","elevenlabs/eleven-v4-turbo",.00004
+    voices = {"daniel":"daniel","river":"river","sarah":"sarah","george":"george","brian":"brian"}
+
+    def speak(self,text,voice):
+        return {**super().speak(text,voice),"provider":{"data_collection":"deny"}}
 
     def body(self,body):
         return body                     # It understands everything the app writes.
@@ -219,6 +231,8 @@ class OpenAI(Service):
     keys,money = "https://platform.openai.com/api-keys","https://platform.openai.com/usage"
     quick,careful = ("gpt-6-luna","gpt-5.6-luna","gpt-5.4-mini"),("gpt-6.2-sol","gpt-6.1-sol","gpt-6-sol","gpt-6.1-terra","gpt-5.4")
     family = r"gpt-\d+(?:\.\d+)?-(?:luna|mini)"
+    mouth,says = "/v1/audio/speech","gpt-4o-mini-tts"
+    voices = {"daniel":"fable","river":"marin","sarah":"coral","george":"fable","brian":"cedar"}
 
     def body(self,body):
         out = super().body(body)
@@ -246,7 +260,7 @@ class OpenAI(Service):
 class ChatGPT(OpenAI):
     """The ChatGPT plan somebody already has, used the way OpenAI offers it to open-source apps. Its key is a plan.Plan."""
     id,name,chat = "chatgpt","your ChatGPT plan","/v1/responses"
-    speech,hears = None,""
+    speech,hears,mouth = None,"",None
     keys,money = "https://chatgpt.com","https://chatgpt.com/settings/usage"
     help = {401:"ChatGPT signed you out. Open the menu, then Settings, Your AI, to sign in again.",
             402:"You've reached the limit of your ChatGPT plan for now. ChatGPT shows when it resets, under Settings, Usage. You can use another AI meanwhile.",

@@ -19,6 +19,25 @@ def icons(size):
         return ImageFont.truetype("segmdl2.ttf",size)
 
 
+def chosen(w,h,r,line,face=(38,46,60),edge=235):
+    """Glass with the aurora running along its edge. It marks what is chosen."""
+    k = 4
+    mask,inner = Image.new("L",(w*k,h*k)),Image.new("L",(w*k,h*k))
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,w*k-1,h*k-1),r*k,fill=255)
+    ImageDraw.Draw(inner).rounded_rectangle((line*k,line*k,(w-line)*k-1,(h-line)*k-1),(r-line)*k,fill=255)
+    rim = ImageChops.subtract(mask,inner).resize((w,h),Image.Resampling.LANCZOS)
+    mask = mask.resize((w,h),Image.Resampling.LANCZOS)
+    colors = Image.new("RGB",(64,1))
+    colors.putdata([tuple(blend(i/63)) for i in range(64)])
+    colors = colors.resize((w,h),Image.Resampling.BILINEAR)
+    out = Image.blend(Image.new("RGB",(w,h),face),colors,.10).convert("RGBA")
+    out.putalpha(mask)
+    colors = colors.convert("RGBA")
+    colors.putalpha(rim.point(lambda v:round(v*edge/255)))
+    out.alpha_composite(colors)
+    return out
+
+
 def blend(t,colors=COLORS):
     a,b = colors[:2] if t<.5 else colors[1:]
     t = t*2 if t<.5 else t*2-1

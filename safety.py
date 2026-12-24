@@ -83,7 +83,7 @@ def erase(app):
             left.append("the Start menu")
     app.panel.record(False)
     folder = Path(notes.FILE).parent
-    for name in ("notes.json","spend.json","errors.txt","chatgpt.bin","door.json"):      # Only what is ours, by name.
+    for name in ("notes.json","habits.json","spend.json","errors.txt","chatgpt.bin","door.json"):      # Only what is ours, by name.
         try:
             (folder/name).unlink(missing_ok=True)
         except OSError:

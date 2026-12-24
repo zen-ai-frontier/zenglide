@@ -5,7 +5,7 @@ import threading
 import time
 
 FILE = Path.home()/".zenglide"/"spend.json"
-KINDS = (("haiku","Doing things"),("sonnet","Talking and hard steps"),("transcribe","Listening"),("sonar","Research"))
+KINDS = (("haiku","Doing things"),("sonnet","Talking and hard steps"),("transcribe","Listening"),("eleven","Speaking"),("sonar","Research"))
 lock = threading.Lock()
 
 

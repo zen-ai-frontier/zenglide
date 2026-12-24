@@ -37,9 +37,17 @@ Both are new. They pass tests against pretend copies of these services, but have
 - "Why is my laptop slow?" · "Turn on dark mode" · "Put those files back"
 - "Remember that I write in British English" · "Never look at WhatsApp"
 - "Remind me in 20 minutes to check the oven"
+- "Open Gmail" · "Open YouTube and search for lofi" · "No, in Chrome"
+- "Research whether creatine helps memory"
 - Or just talk to it. Questions, advice and ideas go to a smarter model.
 
-Volume, mute, music, screenshots, show desktop, lock, time and "hide" need no AI and happen at once.
+Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time, and opening apps, folders and websites need no AI and happen at once.
+
+**Websites.** "Open Gmail" goes to the Gmail tab you have open, or to a new tab in the browser you are using. When something is both an app and a website, it opens the app if you have it. Say "no, in Chrome" once and it does that from then on.
+
+**Research.** It searches in your browser while you watch, reads the best pages and writes a short answer with its sources. Move to another window and it leaves the browser alone and finishes in the background. Settings, More can turn the browser part off.
+
+**It learns what you like.** After a few times it knows that "my email" means Gmail. This stays in a file on your PC, and a short version goes to your AI with a request. Settings, More, What it remembers shows all of it. You can delete any line, or turn learning off.
 
 | | |
 | --- | --- |
@@ -94,6 +102,8 @@ These are the models with OpenRouter. With another key, Zenglide picks a quick a
 
 ## Voice, and other AIs
 
+Ask out loud and it answers out loud, while the words light up in a small box. Drag the box anywhere, or push it into the side of the screen to keep it as a tab. Cut in by saying "stop" or its name, or press Esc. **Settings, Voice** has six voices, one of them the free one in Windows, and a choice between always, only when you talk, and never. The natural voices need an OpenRouter or OpenAI key. With OpenRouter an answer costs roughly half a cent.
+
 A ChatGPT plan and Claude, Grok and DeepSeek keys can't turn speech into words. Add a second key from OpenRouter, OpenAI or Gemini for that, or type instead. DeepSeek and your own server can't look things up on the web either, so Zenglide uses another key you added, or your browser.
 
 Only OpenRouter has been used for real so far. The others are tested against a pretend copy of each service. If one misbehaves, please open an issue.
@@ -122,6 +132,7 @@ python build.py --shortcut
 | `uia.py`, `hands.py` | Reading apps, and sharing the mouse and keyboard |
 | `files.py`, `pc.py`, `research.py` | Files, the PC check-up, web look-ups and page reading |
 | `safe.py` | Rules the AI cannot talk its way around: programs, commands, sending, addresses |
+| `sense.py`, `habits.py` | Which names are websites, and what it learned about you |
 | `notes.py`, `spend.py`, `aloud.py` | What it remembers, what it cost, reading aloud |
 | `voice.py`, `ears.py`, `spoken.py`, `microphone.py` | Listening, and telling a voice from noise |
 | `brain.py`, `wire.py`, `connection.py`, `vault.py` | The AI services, streaming, setup, and where keys are kept |

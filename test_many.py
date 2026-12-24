@@ -1,4 +1,5 @@
 """Tabs, lists, files and windows by the dozen, and the checks that keep them honest. No real browser or folder."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import os
 from pathlib import Path
 import sys

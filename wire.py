@@ -158,6 +158,19 @@ class Wire:
             return "".join(whole)
         return self.guarded(work)
 
+    def sound(self,text,voice,heard):
+        """Turn words into speech. heard(piece) gets it as it arrives, 24000 samples a second, and says whether to go on."""
+        def work():
+            reply = self.request(self.service.mouth,self.service.speak(text,voice))
+            while True:
+                piece = reply.read1(9600)
+                if not piece:
+                    break
+                if self.stop.is_set() or heard(piece) is False:
+                    raise Stopped()
+            spend.add(self.service.says,{"cost":len(text)*self.service.price})
+        return self.guarded(work)
+
     def transcribe(self,pcm,model,language="en",prompt=""):
         out = io.BytesIO()
         with wave.open(out,"wb") as audio:

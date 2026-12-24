@@ -1,4 +1,5 @@
 """Voice, typing and stopping in the real window, with a pretend microphone and service."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import sys
 import threading
 import time
@@ -200,11 +201,12 @@ class Dialogs(unittest.TestCase):
     def test_everything_fits_after_the_screen_changes(self):
         app = self.app
         self.pump(.1)
+        app.overlay.answers.show("Hello there")
         app.panel.place(0,0,1280)
         app.overlay.resize((0,0,1280,680),1280,720)
         self.pump(.6)
-        x,y = app.overlay.answers.position()
-        self.assertTrue(0<=x and x+app.overlay.answers.width<=1280 and y+app.overlay.answers.height<=680)
+        x,y,right,bottom = app.overlay.answers.live.rect()
+        self.assertTrue(0<=x and 0<=y and right<=1280 and bottom<=680)
         self.assertLessEqual(app.panel.x.x,1280)
         self.assertEqual(app.overlay.ink.size,(1280,720))
 

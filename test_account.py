@@ -1,4 +1,5 @@
 """Signing in, against a pretend OpenRouter. Nothing leaves this PC and no real key is touched."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import http.client
 from pathlib import Path
 import sys

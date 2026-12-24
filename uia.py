@@ -7,6 +7,8 @@ import ctypes as c
 from ctypes import wintypes as w
 import time
 
+u = c.WinDLL("user32")
+
 ole = c.OleDLL("ole32")
 aut = c.WinDLL("oleaut32")
 aut.SysFreeString.argtypes = [c.c_void_p]
@@ -240,9 +242,14 @@ class Automation:
         shown = VARIANT(vt=11)
         shown.b = 0
         visible = self.com.out(23,(c.c_int,VARIANT),OFFSCREEN,shown)
+        kind = VARIANT(vt=3)
+        kind.i = 50030
+        document = self.com.out(23,(c.c_int,VARIANT),TYPE,kind)      # held by name, or it is gone before it is used
+        self.pages = self.com.out(25,(c.c_void_p,c.c_void_p),document.p,visible.p)
         self.slow = set()
         self.strips = {}
-        self.wanted = self.com.out(25,(c.c_void_p,c.c_void_p),self.com.out(18).p,visible.p)
+        everything = self.com.out(18)
+        self.wanted = self.com.out(25,(c.c_void_p,c.c_void_p),everything.p,visible.p)
 
     def window(self,hwnd):
         return self.com.out(10,(c.c_void_p,c.c_void_p),hwnd,self.cache.p)
@@ -287,8 +294,33 @@ class Automation:
 
     def page(self,hwnd):
         """The web page or document a window is showing, or None."""
+        # Going through a whole page only to find the page itself takes long, and nearly always the first one is it.
+        root = self.window(hwnd)
+        first = root and root.out(7,(c.c_int,c.c_void_p,c.c_void_p),4,self.pages.p,self.cache.p)
+        if first:
+            e,r = Element(first),w.RECT()
+            u.GetWindowRect(w.HWND(hwnd),c.byref(r))
+            if (e.box[2]-e.box[0])*(e.box[3]-e.box[1])>.5*(r.right-r.left)*(r.bottom-r.top)>0:
+                return e
         pages = [e for e in self.kinds(self.window(hwnd),50030,40) if not e.off and e.box[2]>e.box[0]]
         return max(pages,key=lambda e:(e.box[2]-e.box[0])*(e.box[3]-e.box[1]),default=None)
+
+    def around(self,root,page,number):
+        """Every control of one type in the window around a page. The page itself can hold thousands of things, so it is left out."""
+        everything,found,look = self.com.out(18),[],[root]
+        a,b,r,d = page.box
+        for _ in range(120):
+            if not look:
+                return found
+            part = look.pop(0).out(8,(c.c_int,c.c_void_p,c.c_void_p),2,everything.p,self.cache.p)
+            for i in range(part.number(3) if part else 0):
+                e = Element(part.out(4,(c.c_int,),i))
+                if e.com.number(53)==number:
+                    if not e.off:
+                        found.append(e)
+                elif e.kind!="document" and e.box[2]>e.box[0] and not (a<=e.box[0] and b<=e.box[1] and e.box[2]<=r and e.box[3]<=d):
+                    look.append(e.com)
+        return []                       # Something unusual. The slow way finds it.
 
     def tabs(self,hwnd):
         """The tabs along a window, never the ones drawn inside a page."""
@@ -299,7 +331,11 @@ class Automation:
                 return []
             page = self.page(hwnd)
             a,b,r,d = page.box if page else (0,0,0,0)
-            strips = [t for t in self.kinds(root,50018,60) if not t.off and not (a<=t.center[0]<r and b<=t.center[1]<d)]
+            try:
+                strips = page and self.around(root,page,50018)
+            except OSError:
+                strips = []
+            strips = strips or [t for t in self.kinds(root,50018,60) if not t.off and not (a<=t.center[0]<r and b<=t.center[1]<d)]
         found,row = {},[]
         for strip in strips:
             for t in self.kinds(strip.com,50019):

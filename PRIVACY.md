@@ -27,7 +27,10 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 **Direct connections**
 - Pages it is asked to read are fetched straight from that site, without cookies. Addresses on your PC or home network are refused.
 - A site that turns that away is opened in your own browser and read there, so it sees your normal visit, with your sign-in if you have one. Checks that you are a person are always left to you.
+- When you ask it to research something, it searches Google in your own browser and opens the best few results there for a moment, so Google and those sites see a normal visit. Turn that off in Settings, More, Show research in the browser.
 - Once a day it asks GitHub for the number of the newest version. Turn it off in Settings, Check for updates.
+- When an answer is read out loud in a natural voice, its text goes to the voice service through OpenRouter or OpenAI. Pick **Windows voice** or **Never** in Settings, Voice, to keep that on your PC.
+- The date and time go along with each request, so "tomorrow" and "in an hour" can be worked out.
 - If your AI can't turn speech into words or search the web, that part goes to another service only if you added a key for it.
 - Signing in opens OpenRouter or OpenAI in your browser. It answers to an address that only your own PC can reach, open only during sign-in.
 
@@ -37,6 +40,7 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - The microphone test in setup stays on your PC.
 - A short list of errors, `%USERPROFILE%\.zenglide\errors.txt`, with places in the code and never words or screen text.
 - What you asked it to remember, your private apps and your settings, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers.
+- Which apps and sites you open by name and how often, in `habits.json` there, so that "my email" means yours. A short version of it (such as "mail is Gmail") goes to your AI with a request. See it, delete any of it or turn it off in Settings, More, What it remembers.
 - What each part cost per day, in `spend.json` there. Amounts only.
 - History stays in memory and is gone when Zenglide closes.
 

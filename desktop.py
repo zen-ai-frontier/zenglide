@@ -18,6 +18,7 @@ from agent import MODEL,Agent
 from history import History
 from hands import Apps,Hands,front_window
 import aloud
+import hands
 import notes
 import summon
 from wire import Race,Wire
@@ -43,6 +44,11 @@ def aware():
 POOL = ThreadPoolExecutor(max_workers=2)
 
 
+def middle(h):
+    a,b,r,d = hands.bounds(h)
+    return (a+r)//2,(b+d)//2
+
+
 class Desktop:
     def __init__(self,root):
         self.root = root
@@ -60,7 +66,10 @@ class Desktop:
         self.wasted,self.hinted = 0,False
         self.area,self.checked = None,0.
         self.turn = None
+        self.latest = None                      # the last site or app opened by name, in case it was the wrong one of the two
         self.history = History(root)
+        aloud.mouth = self.mouth
+        self.overlay.answers.writing = lambda:bool(getattr(self.turn,"streaming",False))
         self.voice = Voice(self)
         self.active = False
         self.status = tk.StringVar(value="Ready")
@@ -168,7 +177,7 @@ class Desktop:
         if self.turn is question.agent:
             self.panel.tuck(False)
             self.panel.question(question)
-            if notes.load()["aloud"]:
+            if self.speaks(question.agent):
                 aloud.say(question.title)
 
     def connected(self):
@@ -227,7 +236,13 @@ class Desktop:
         if self.active and USER.GetAsyncKeyState(27) & 0x8000 and not (
                 agent and time.monotonic()-agent.hands.esc<.4):
             self.finish("Stopped with Esc")
+        elif not self.active and aloud.speaking.is_set() and USER.GetAsyncKeyState(27)&0x8000:
+            self.overlay.answers.clear()
+            aloud.hush()
         self.drain()
+        if agent and self.active and agent.answering:
+            words = " ".join(agent.words.split())
+            self.overlay.answers.work(words[:1].upper()+words[1:],agent.trail or [agent.stage])
         if time.monotonic()-self.checked>1:
             self.checked = time.monotonic()
             self.fit()
@@ -301,7 +316,7 @@ class Desktop:
             self.turn.hear(text)
             return
         quick = summon.instant(text)
-        if quick and self.instant(*quick):
+        if quick and self.instant(*quick,spoken=spoken):
             return
         if spoken and self.overheard(text):
             return
@@ -311,6 +326,7 @@ class Desktop:
             self.wire = self.race()
         window = self.last_window if self.last_window and USER.IsWindow(self.last_window) else None
         aloud.hush()
+        self.panel.close_menu()
         quick,careful = self.session.service.quick_model,self.session.service.careful_model
         agent = self.turn = Agent(self,quick if isinstance(quick,str) else MODEL,self.wire,window)
         if isinstance(careful,str):
@@ -323,12 +339,45 @@ class Desktop:
         self.overlay.reset_pointer()
         self.overlay.ink.clear()
         self.overlay.answers.clear()
+        self.overlay.answers.unwanted = ""
         agent.hear(text)
         agent.start()
 
-    def instant(self,what,arg):
-        """Everyday commands, done at once with no AI and nothing sent anywhere."""
-        say = self.overlay.answers.show
+    def instant(self,what,arg,spoken=False):
+        """Everyday commands, done at once with no AI and nothing sent anywhere. False when it needs thinking after all."""
+        def say(text,heading="Zenglide"):
+            self.overlay.answers.show(text,heading)
+            how = notes.load()["aloud"]
+            if how=="always" or how=="talk" and spoken:
+                aloud.say(text)
+        if what in ("browser","scroll","window"):
+            h = self.last_window
+            if not h or not USER.IsWindow(h) or notes.load()["ask"]=="every" or what=="browser" and h not in dict(hands.browsers()):
+                return False
+            def act():
+                try:
+                    mine = Hands(clear_way=lambda x,y:self.post(lambda:self.panel.avoid(x,y)))
+                    if what=="window":
+                        USER.ShowWindow(h,6 if arg=="small" else 3)
+                    elif mine.front(h) and what=="browser":
+                        for _ in range(arg[1]):
+                            mine.keys(arg[0])
+                    elif what=="scroll" and abs(arg)>=100:
+                        mine.keys("ctrl+end" if arg>0 else "ctrl+home") if h in dict(hands.browsers()) else mine.wheel(*middle(h),arg)
+                    elif what=="scroll":
+                        mine.wheel(*middle(h),arg)
+                except (RuntimeError,OSError) as exc:
+                    self.post(lambda text=str(exc):say(text))
+            POOL.submit(act)
+            return True
+        if what=="timer":
+            minutes,span,about = arg
+            self.remind(minutes,about[:1].upper()+about[1:] if about else f"Your {span} are up." if not span.startswith("1 ") else f"Your {span} is up.")
+            say(f"All right, I'll remind you in {span}." if about else f"Timer set for {span}.")
+            return True
+        if what=="sum":
+            say(arg)
+            return True
         if what=="keys":
             def press():
                 try:
@@ -388,6 +437,26 @@ class Desktop:
             self.root.bell()
         self.root.after(round(minutes*60000),ring)
 
+    def mouth(self):
+        """Who says answers out loud: (service, key holder, voice), or None for Windows."""
+        voice = notes.load()["voice"]
+        found = self.session.mouth() if voice!="windows" else None
+        return (*found,voice) if found else None
+
+    def speaks(self,agent):
+        how = notes.load()["aloud"]
+        return how=="always" or how=="talk" and bool(getattr(agent,"spoken",False))
+
+    def reply(self,agent,text,over=True):
+        """Show an answer in its box, and say it when the user is talking. It may still be growing."""
+        if self.turn is not agent or not text or self.overlay.answers.waved(text):
+            return
+        loud = self.speaks(agent)
+        if loud:
+            aloud.grow(aloud.gist(text),over)
+        words = " ".join(agent.words.split())
+        self.overlay.answers.reply(text,words[:1].upper()+words[1:],loud)
+
     def conclude(self,agent,error):
         """The agent finished by itself."""
         if self.turn is not agent:
@@ -401,9 +470,10 @@ class Desktop:
         if agent.said and not error:
             self.chat = [*self.chat[-11:],(agent.words[:1500],reply[:1200])]
         if error:
-            self.overlay.answers.show(error)
-        if (agent.said or error) and notes.load()["aloud"]:
-            aloud.say(reply)
+            loud = self.speaks(agent)
+            if loud:
+                aloud.say(error)
+            self.overlay.answers.reply(error,agent.words,loud)
         late = "" if error else agent.unread.strip()
         self.finish(error or "Finished",hold=7000 if agent.pointed else 900,keep=True)
         if late:
@@ -438,6 +508,7 @@ class Desktop:
 
         Phrases still being written down are dropped, unless keep says they were meant for what comes next."""
         turn,self.turn = self.turn,None
+        self.overlay.answers.rest()
         self.panel.answered()
         if not msg.startswith("Finished"):
             aloud.hush()

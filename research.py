@@ -20,7 +20,7 @@ HUMAN = re.compile(r"verif\w* (?:that )?you(?:'| a)re (?:a )?human|are you (?:a 
                    r"checking (?:if|your browser)|security (?:check|verification)|human verification|bestätig\w*.{0,40}mensch|vérifi\w*.{0,40}humain|"
                    r"verific\w*.{0,40}(?:human|uman)|robot(?:er|ot)? bist|人間|人机|验证您是|로봇이 아닙니다|не робот",re.I)
 SHUT = re.compile(r"access (?:is |has been )?denied|enable (?:javascript|cookies)|javascript (?:is )?(?:required|disabled)|pardon our interruption|just a moment|"
-                  r"request blocked|you have been blocked|please turn (?:javascript )?on",re.I)
+                  r"request blocked|attention required|you have been blocked|please turn (?:javascript )?on",re.I)
 
 
 class Refused(RuntimeError):
@@ -180,8 +180,30 @@ class Desk:
             return work()
         self.jobs[self.pool.submit(run)] = label,page
 
-    def ask(self,question,deep=False):
-        self.add(question,lambda:ask(self.looker,question,self.wires,deep))
+    @property
+    def busy(self):
+        return any(not j.done() for j in list(self.jobs))
+
+    def ask(self,question,deep=False,follow=0):
+        self.add(question,lambda:self.sources(ask(self.looker,question,self.wires,deep),follow))
+
+    def sources(self,text,most):
+        """The answer, with the words of the pages behind it, so a report rests on what they really say."""
+        urls = re.findall(r"https://[^\s|]+",text.rpartition("\nSources: ")[2])[:most]
+        if urls:
+            def one(url):
+                try:
+                    return "\n--- From "+url+"\n"+fetch(url,most=3500)
+                except (RuntimeError,ValueError,OSError):
+                    return ""           # That page can't be read this way. The answer still stands.
+            pool = ThreadPoolExecutor(len(urls))
+            jobs = [pool.submit(one,x) for x in urls]
+            until = time.monotonic()+3.5
+            while not all(j.done() for j in jobs) and time.monotonic()<until and not self.stop.is_set():
+                time.sleep(.03)
+            pool.shutdown(False,cancel_futures=True)
+            text += "".join(j.result() for j in jobs if j.done())
+        return text
 
     def read(self,url,links=False):
         self.add(url,lambda:fetch(url,links),True)

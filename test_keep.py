@@ -1,4 +1,5 @@
 """Remembering, private apps, talking, undo, the check-up, and where added text lands. Own folders and pretend windows only."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import os
 from pathlib import Path
 import sys

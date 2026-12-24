@@ -1,4 +1,5 @@
 """Live writing, research, files, shortcuts and the dock. No network, no AI, no real input. Run build.py first."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import json
 import os
 from pathlib import Path
@@ -204,6 +205,31 @@ class Summoning(unittest.TestCase):
         for text in ("open notepad","mute Sam in Teams","what time is it in Tokyo","play music by Drake","hide this column","turn the volume up on the video and share it","lock the doors"):
             self.assertIsNone(S.instant(text),text)
 
+    def test_tabs_and_scrolling_need_no_ai(self):
+        for text,what,arg in (("open a new tab","browser",("ctrl+t",1)),("close this tab","browser",("ctrl+w",1)),("reopen the last closed tab","browser",("ctrl+shift+t",1)),
+                              ("Go back please","browser",("alt+left",1)),("refresh the page","browser",("f5",1)),("scroll down","scroll",5),("go to the top","scroll",-100),
+                              ("minimize this","window","small")):
+            self.assertEqual(S.instant(text),(what,arg),text)
+        for text in ("close all tabs","close this","open a new tab and search for cats","scroll down to the prices","go back to the email","reload my balance"):
+            self.assertIsNone(S.instant(text),text)
+
+    def test_timers(self):
+        for text,minutes,about in (("set a timer for 5 minutes",5,None),("ten minute timer",10,None),("remind me in half an hour to call mum",30,"call mum"),
+                                   ("remind me to stretch in 45 minutes",45,"stretch"),("timer for 30 seconds",.5,None),("remind me in an hour to eat",60,"eat")):
+            what,(m,_,a) = S.instant(text)
+            self.assertEqual((what,round(m,3),a),("timer",minutes,about),text)
+        for text in ("remind me at 7 to call mum","set a timer","remind me in 3 days to pay rent","remind me in 90 hours to eat"):
+            self.assertIsNone(S.instant(text),text)
+
+    def test_sums(self):
+        for text,answer in (("what's 15% of 80","12"),("12 times 12","144"),("What is 1,250 + 399.5?","1,649.5"),("(3+4)*2","14"),("how much is 100 divided by 8","12.5"),("5 x 6","30"),
+                            ("20 percent of 45","9"),("7 minus 10","-3")):
+            got = S.instant(text)
+            self.assertTrue(got and got[0]=="sum",text)
+            self.assertEqual(got[1].rpartition("= ")[2],answer,text)
+        for text in ("24/12/2026","2026-12-24","07700 900123","call 555-1234","9**9**9","10/0","what is 5","5 of them","room 12-14","9^9999"):
+            self.assertIsNone(S.instant(text),text)
+
     def test_second_copy_calls_the_first(self):
         name = f"Local\\Zenglide.Test{os.getpid()}"
         event = S.claim(name)
@@ -303,7 +329,15 @@ class Dock(unittest.TestCase):
         import desktop
         with patch.object(desktop.Agent,"start") as start:
             self.app.tell("what time is it")
+            self.app.tell("what's 6 times 7")
             start.assert_not_called()
+            self.assertIn("42",self.app.overlay.answers.live.text)
+            self.app.last_window = None
+            with patch.object(desktop,"Race"):
+                self.app.tell("go back")
+            start.assert_called_once()          # Not in a browser, so it takes some thinking.
+            self.app.finish("Finished")
+            self.app.overlay.answers.show("Hi")
         self.assertIsNone(self.app.turn)
         self.assertTrue(self.app.overlay.answers.visible)
 

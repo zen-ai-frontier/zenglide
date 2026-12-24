@@ -8,16 +8,26 @@ MOST = 60
 
 
 ASK = "never","matters","every"          # when to ask the user before acting
+ALOUD = "talk","always","never"          # when replies are said out loud: only to somebody who was talking, or always
+VOICES = "daniel","river","sarah","george","brian","windows"
 LANGUAGES = (("en","English"),("","Any language"),("es","Spanish"),("fr","French"),("de","German"),("it","Italian"),("pt","Portuguese"),("nl","Dutch"),
              ("pl","Polish"),("hi","Hindi"),("ur","Urdu"),("ar","Arabic"),("zh","Chinese"),("ja","Japanese"))
 SHORTCUT = "ctrl+shift+space"
 
 
+def spot(got):
+    """Where the user put the answer box: how far across and how far down the screen, both from 0 to 1."""
+    fine = isinstance(got,list) and len(got)==2 and all(isinstance(v,(int,float)) and 0<=v<=1 for v in got)
+    return [float(v) for v in got] if fine else [1.,1.]
+
+
 def choices(got):
     """The settings, each with something sensible when it is missing or damaged."""
     known = got.get("known") if isinstance(got.get("known"),dict) else {}
-    return {"ask":got.get("ask") if got.get("ask") in ASK else "never","language":got.get("language") if got.get("language") in dict(LANGUAGES) else "en",
-            "shortcut":got.get("shortcut") if isinstance(got.get("shortcut"),str) else SHORTCUT,"updates":got.get("updates") is not False,
+    aloud = got.get("aloud")
+    return {"aloud":"always" if aloud is True else aloud if isinstance(aloud,str) and aloud in ALOUD else "talk","voice":got.get("voice") if got.get("voice") in VOICES else VOICES[0],
+            "ask":got.get("ask") if got.get("ask") in ASK else "never","language":got.get("language") if got.get("language") in dict(LANGUAGES) else "en",
+            "shortcut":got.get("shortcut") if isinstance(got.get("shortcut"),str) else SHORTCUT,"updates":got.get("updates") is not False,"box":spot(got.get("box")),"watch":got.get("watch") is not False,
             "door":got.get("door") is True,"seen":str(got.get("seen") or "")[:20],"ai":got.get("ai") if isinstance(got.get("ai"),str) else "",
             "known":{str(name):{k:str(v)[:300] for k,v in one.items() if k in ("quick","careful","hears","address")} for name,one in known.items() if isinstance(one,dict)}}
 
@@ -26,9 +36,9 @@ def load():
     try:
         got = json.loads(FILE.read_text(encoding="utf-8"))
         return {"about":[str(x)[:300] for x in got.get("about",[])][:MOST],"private":[str(x)[:60] for x in got.get("private",[]) if str(x).strip()],
-                "aloud":bool(got.get("aloud")),**choices(got)}
+                **choices(got)}
     except (OSError,ValueError,AttributeError,TypeError):
-        return {"about":[],"private":[],"aloud":False,**choices({})}
+        return {"about":[],"private":[],**choices({})}
 
 
 def save(**new):

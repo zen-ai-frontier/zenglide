@@ -2,7 +2,7 @@
 import ctypes as c
 import tkinter as tk
 from PIL import Image,ImageDraw,ImageFont,ImageTk
-from mark import blend,icons
+from mark import blend,icons,chosen
 
 BACK,FIELD,LINE = "#12151b","#1b1f28","#262b36"
 INK,SOFT,FAINT,WARN = "#eef2fb","#a3adc2","#7c879e","#f0a5a8"
@@ -113,11 +113,13 @@ class Card:
         ImageDraw.Draw(im).rounded_rectangle((0,0,im.width-1,im.height-1),p(r)*k,fill=fill,outline=edge,width=k if edge else 0)
         return im.resize((p(w),p(h)),Image.Resampling.LANCZOS)
 
-    def button(self,name,label,x,y,w,act,main=False,h=40):
+    def button(self,name,label,x,y,w,act,main=False,h=40,on=False):
         fills = ("#e6ebf7","#ffffff") if main else (FIELD,"#262c38")
         looks = []
         for fill in fills:
             im = self.slab(w,h,h/2 if main else 12,fill)
+            if on:
+                im = chosen(im.width,im.height,self.px(12),max(1,round(1.5*self.scale)))
             ImageDraw.Draw(im).text((im.width/2,im.height/2),label,font=self.font(14 if h>40 else 13.5,True),fill="#12151b" if main else INK,anchor="mm")
             looks.append(ImageTk.PhotoImage(im,master=self.win))
         self.spot(name,looks,x,y,w,h,act)
@@ -139,16 +141,17 @@ class Card:
         """A whole row to press: what it is, one line about it, and a mark when it can be on."""
         looks = []
         for fill in (FIELD,"#242a36"):
-            im = self.slab(w,h,14,fill,"#86facc" if on and not box else LINE)
+            im = self.slab(w,h,14,fill,LINE)
+            if on and not box:
+                im = chosen(im.width,im.height,self.px(14),max(1,round(1.5*self.scale)))
             d = ImageDraw.Draw(im)
             p = self.px
             left = p(18)
-            if on is not None:
+            if on is not None and box:
                 k,n = 4,p(20)
                 dot = Image.new("RGBA",(n*k,n*k))
                 e = ImageDraw.Draw(dot)
-                shape = (lambda box_,**kw:e.rounded_rectangle(box_,n*k*.28,**kw)) if box else e.ellipse
-                shape((k,k,n*k-k,n*k-k),fill="#86facc" if on else None,outline=None if on else "#6b7690",width=round(1.6*k*self.scale))
+                e.rounded_rectangle((k,k,n*k-k,n*k-k),n*k*.28,fill="#86facc" if on else None,outline=None if on else "#6b7690",width=round(1.6*k*self.scale))
                 if on:
                     e.line((n*k*.27,n*k*.52,n*k*.44,n*k*.68,n*k*.74,n*k*.34),fill="#12151b",width=round(n*k*.11),joint="curve")
                 im.alpha_composite(dot.resize((n,n),Image.Resampling.LANCZOS),(p(16),(im.height-n)//2))

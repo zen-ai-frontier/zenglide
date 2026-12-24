@@ -1,4 +1,5 @@
 """The plans people already pay for: signing in with ChatGPT, and the Claude and ChatGPT apps working the PC. Nothing real is contacted."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import base64
 import hashlib
 import http.server

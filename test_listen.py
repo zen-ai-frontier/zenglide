@@ -1,6 +1,7 @@
 """The microphone that stays on, commands through noise, long waits and the pointer's lean.
 
 All sound here is made up on the spot. No microphone, no network, nothing is clicked."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 from array import array
 from concurrent.futures import Future
 import math,os,random,sys,tempfile,threading,time,unittest

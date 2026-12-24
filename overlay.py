@@ -42,7 +42,9 @@ class Overlay:
 
     def resize(self,area,w,h):
         """The main display changed."""
-        self.clear()
+        self.halo.hide()
+        self.reset_pointer()
+        self.ink.clear()
         self.answers.fit(area)
         self.ink.fit(w,h)
 

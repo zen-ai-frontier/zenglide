@@ -9,7 +9,7 @@ import re
 import threading
 import time
 from spoken import is_stop
-from ears import TICK,Phrases,foreign,meant
+from ears import TICK,Phrases,foreign,meant,plain
 import notes
 from microphone import Stream
 from faults import note
@@ -36,6 +36,24 @@ def locked():
     if desk:
         u.CloseDesktop(c.c_void_p(desk))
     return not desk
+
+
+CUT_IN = re.compile(r"(?:(?:no|okay|ok|hey|please|oh) )*(?:stop|wait|hold on|hang on|quiet|be quiet|shut up|enough|that's enough|never ?mind)\b",re.I)
+NAMED = re.compile(r"\b(?:[zsx][ea]nd?|then)[ -]?(?:gl[iy]de?r?s?|cl[iy]de)\b",re.I)
+
+
+def across(text,over):
+    """What the user said while Zenglide was talking, or nothing when it only heard itself."""
+    mine,theirs = plain(text).split(),set(plain(over).split())
+    if not mine:
+        return ""
+    fresh = [x for x in mine if x not in theirs]
+    if CUT_IN.match(plain(text)) and fresh or is_stop(text) and fresh:
+        return text
+    if NAMED.search(text) and not NAMED.search(over):
+        return text[NAMED.search(text).start():]
+    # A few misheard words of its own must never become an order, so it takes a clear sentence that has little in common.
+    return text if len(mine)>=4 and len(fresh)>=.75*len(mine) else ""
 
 
 class Voice:
@@ -102,6 +120,7 @@ class Voice:
         gone = None                 # when the microphone went away
         rested,told = True,False
         shut,asked = False,0.       # whether the PC is locked, looked at once a second
+        over = mixed = False        # Zenglide is speaking itself, and this phrase began while it was
         silent = 0.                 # seconds of nothing at all, which no working microphone gives
         try:
             while going():
@@ -137,10 +156,19 @@ class Voice:
                     if shut!=was:
                         phrases,early,rested = Phrases(),None,True
                         self.talking,self.loud = False,0.
-                if shut or aloud.speaking.is_set():
-                    if pieces and not shut:
-                        phrases,early,self.talking,self.loud = Phrases(),None,False,0.
+                if shut:
                     pieces = []
+                ours = aloud.speaking.is_set()
+                if ours!=over:
+                    if ours or not phrases.parts:
+                        phrases,early = Phrases(),None
+                    over = ours
+                    if ours:
+                        self.talking,self.loud,rested = False,0.,True
+                if ours:
+                    mixed = True
+                elif not phrases.parts:
+                    mixed = False
                 for piece in pieces:
                     before = phrases.guess
                     phrase = phrases.feed(piece)
@@ -155,8 +183,10 @@ class Voice:
                     if phrase:
                         # The early copy has the same words. Only silence came after it.
                         # A phrase cut for length is shorter than the early copy, so it is sent again.
-                        self.submit(serial,early if before and phrases.ended else self.transcribe(phrase,phrases.said))
-                    if rested and phrases.spoken>=.2:
+                        self.submit(serial,early if before and phrases.ended else self.transcribe(phrase,phrases.said),aloud.now.text if mixed and aloud.now else "")
+                    if mixed:
+                        self.loud = 0.
+                    elif rested and phrases.spoken>=.2:
                         rested = False
                         self.talking = True
                         self.app.post(lambda:self.began(serial))
@@ -225,13 +255,18 @@ class Voice:
             answer.add_done_callback(lambda _,t=timer:t.cancel())
         return answer
 
-    def submit(self,serial,job):
+    def submit(self,serial,job,over=""):
+        """over: what Zenglide was saying itself meanwhile, so its own voice coming back is not taken for the user's."""
         number = self.sent
         self.sent += 1
         def done(job):
             exc = job.exception()
             if not isinstance(exc,Stopped):
                 text,error = ("",str(exc)) if exc else (job.result(),None)
+                if over:
+                    text,error = across(text,over),None
+                    if text:
+                        aloud.hush()
                 self.app.post(lambda:self.arrived(serial,number,text,error))
         job.add_done_callback(done)
 

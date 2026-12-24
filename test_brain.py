@@ -1,4 +1,5 @@
 """Every AI service, asking before acting, and pages that refuse a background reader. Against a pretend service on this PC, with made-up keys."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import http.server
 import json
 from pathlib import Path
@@ -306,20 +307,22 @@ class Asking(Kept):
         plain.kind,plain.value,plain.writable,plain.password = "document",None,True,False
         inner = control(name="Terminal 1, bash")
         inner.kind,inner.value,inner.writable,inner.password = "textbox",None,True,False
-        ways = [({"do":"key","keys":k},plain,"consolewindowclass") for k in ("enter","return","ctrl+m","ctrl+j","shift+enter","ctrl+v","shift+insert","ctrl+shift+v","f3","alt+enter")]
+        ways = [({"do":"key","keys":k},plain,"consolewindowclass") for k in ("enter","return","ctrl+m","ctrl+j","shift+enter","ctrl+v","shift+insert","ctrl+shift+v","f3","alt+enter",
+                "ctrl+shift+m","win+v","win+enter","alt+space","alt+insert")]
+        ways += [({"do":"type","text":"","enter":True},plain,"consolewindowclass"),({"do":"type","text":"\n"},plain,"consolewindowclass"),({"do":"type","text":"  ","enter":True},inner,"chrome_widgetwin_1")]
         ways += [({"do":"key","keys":"enter"},inner,"chrome_widgetwin_1"),({"do":"click","id":0,"button":"right"},plain,"cascadia_hosting_window_class"),
                  ({"do":"key","keys":"enter"},plain,"org.wezfurlong.wezterm")]
         for answer in (False,True):
             for step,box,kind in ways:
-                with self.subTest(step=step,kind=kind,answer=answer),patch.object(A.H,"kind",return_value=kind),patch.object(A.H,"chord"):
+                with self.subTest(step=step,kind=kind,answer=answer),patch.object(A.H,"kind",return_value=kind):
                     a = self.agent("run dir in the terminal","matters",answer)
                     a.window,a.typed,a.view.items = 1,"dir",[box]
-                    a.ready = a.come = a.reach = a.fly = a.ripple = lambda *x:None
+                    a.ready = a.come = a.reach = a.fly = a.ripple = lambda *x,**k:None
                     a.typed_at = lambda:box
                     a.element = lambda s:box if "id" in s else None
                     a.perform(dict(step))
                     self.assertEqual([q.title for q in self.shown],["Run this?"],a.steps)
-                    self.assertEqual(a.hands.keys.called or a.hands.click.called or box.press.called,answer,a.steps)
+                    self.assertEqual(a.hands.keys.called or a.hands.click.called or a.hands.type.called or box.press.called,answer,a.steps)
                     box.press.reset_mock()
         with patch.object(A.H,"kind",return_value="consolewindowclass"):
             a = self.agent("run dir in the terminal","matters",False)
@@ -331,6 +334,34 @@ class Asking(Kept):
             a.window,a.ready,a.typed_at = 1,lambda:None,lambda:plain
             a.perform({"do":"key","keys":"ctrl+v"})
             a.hands.keys.assert_not_called()
+
+    def test_keys_are_read_the_way_they_are_pressed(self):
+        for keys in ("alt+enter+tab","m+ctrl","enter+enter","alt+v+tab","tab+enter"):
+            with self.assertRaises(ValueError,msg=keys):
+                A.H.spell(keys)
+        for keys,one in (("Control + Return","ctrl+enter"),("shift+ctrl+DEL","ctrl+shift+delete"),("windows+r","win+r"),("ctrl++","ctrl+plus"),("win","win"),("escape","esc")):
+            self.assertEqual(A.H.spell(keys),one)
+        for keys in ("ctrl+c","alt+tab","win+r","shift+left","ctrl+shift+end","win"):
+            self.assertTrue(A.HARMLESS.fullmatch(A.H.spell(keys)),keys)
+        for keys in ("ctrl+v","alt+space","win+v","shift+insert","ctrl+alt+tab+shift","enter","a","ctrl+alt+m"):
+            try:
+                self.assertFalse(A.HARMLESS.fullmatch(A.H.spell(keys)),keys)
+            except ValueError:
+                pass
+
+    def test_a_command_window_over_the_page(self):
+        """The mouse lands on whatever is in front there, so that window counts too."""
+        page = control(name="Article")
+        page.kind,page.password,page.press = "text",False,Mock(return_value=False)
+        for answer in (False,True):
+            with patch.object(A.H,"kind",side_effect=lambda h:"consolewindowclass" if h==7 else "chrome_widgetwin_1"):
+                a = self.agent("right click it, then run the script","matters",answer)
+                a.window,a.view.items = 1,[page]
+                a.ready = a.come = a.reach = a.fly = a.ripple = lambda *x,**k:None
+                a.under = lambda x,y:7
+                a.perform({"do":"click","id":0,"button":"right"})
+            self.assertEqual([q.title for q in self.shown],["Run this?"],a.steps)
+            self.assertEqual(a.hands.click.called,answer)
 
     def test_enter_a_step_after_the_message(self):
         box = control(name="Type a message")
@@ -476,17 +507,28 @@ class Settings(Kept):
         self.assertEqual(N.load()["ask"],"every")
         self.row("Ask before")
         self.row("Voice")
-        self.row("Japanese")
+        with patch.object(self.app.session,"ears",return_value=True):
+            p.voices()
+            self.row("You speak")
+            self.row("Japanese")
         self.assertEqual(N.load()["language"],"ja")
-        self.row("What you speak")
+        self.row("You speak")
+        self.row("Answers out loud")
+        self.row("Always")
+        self.assertEqual(N.load()["aloud"],"always")
+        self.row("Answers out loud")
+        with patch("aloud.say") as said:
+            self.row("Its voice")
+            self.row("George")
+            said.assert_called_once()
+        self.assertEqual(N.load()["voice"],"george")
+        self.row("Its voice")
+        self.row("Voice")
         self.row("More")
         with patch("updates.newer") as ask:
             self.row("Check for updates")
             ask.assert_not_called()
         self.assertFalse(N.load()["updates"])
-        with patch("aloud.say"):
-            self.row("Read replies aloud")
-        self.assertTrue(N.load()["aloud"])
         self.row("What it remembers")
         self.app.kept.boxes[0][1].insert("1.0","my sister is Mina\n\nmy sister is Mina")
         self.app.kept.spots["save"][3]()

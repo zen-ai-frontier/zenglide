@@ -1,4 +1,5 @@
 """Packaged interface, generated signals and mocked replies only."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 import sys,time,statistics,unittest
 from pathlib import Path
 from unittest.mock import Mock,patch
@@ -21,22 +22,16 @@ class Layout(unittest.TestCase):
                 self.assertLessEqual(xs[2]+w,right)
                 self.assertLessEqual(abs(xs[1]+w/2-(right+left)/2),1)
 
-    def test_card_edges(self):
-        from answers import Answers
-        for w,h,scale in [(320,480,1.0),(800,600,1.5),(1366,768,1.25),(1920,1080,1.25),(3840,2160,2)]:
-            area = (16,40,w-12,h-50)
-            a = Answers(None,w,h,area=area,scale=scale)
-            x,y = a.position()
-            self.assertTrue(x>=16 and y>=40 and x+a.width<=w-12 and y+a.height<=h-50)
-            for text in ("W"*980,"A multilingual test 中文 café 🌊 "*32,"thin and wide words "*100):
-                lines = a.lines(text)
-                self.assertLessEqual(len(lines),5)
-                self.assertTrue(lines[-1].endswith("…"))
-                for line in lines:
-                    self.assertLessEqual(a.font.getlength(line),a.limit)
-                image = a.render(text,"Zenglide   /   OFFLINE DEMO")
-                self.assertEqual(image.size,(a.width,a.height))
-                self.assertIsNone(image.crop((a.width-1,0,a.width,a.height)).getbbox())
+    def test_every_word_of_any_answer(self):
+        from answers import wrap
+        from PIL import ImageFont
+        font = ImageFont.truetype("segoeui.ttf",18)
+        for text in ("Short.","word "*200,"字"*300,"https://example.com/"+"a"*400,"One line\nand another","W"*980,"A multilingual test 中文 café 🌊 "*32,""):
+            lines = wrap(text,font,330)
+            self.assertEqual("".join("".join(x) for _,x in lines).replace(" ",""),"".join(text.split()))
+            self.assertTrue(all(font.getlength(x)<=331 for _,x in lines))
+            self.assertEqual([i for i,_ in lines],sorted(i for i,_ in lines))
+
 
 class Bar(unittest.TestCase):
     def setUp(self):
@@ -88,8 +83,10 @@ class Bar(unittest.TestCase):
         with patch.object(app.voice,"start") as talk:
             self.click(*p.circle_at())
             self.assertEqual(talk.call_count,1)
+            self.pump(.7)                   # The bar opens out. Then the next button is where it will stay.
             self.click(*p.slot(p.buttons["mic"]))
             self.assertEqual(talk.call_count,2)
+            self.pump(.7)
         with patch("shortcut.place",return_value=Path(__file__)):
             self.click(*p.slot(p.buttons["more"]))
         self.pump(.5)
@@ -106,7 +103,7 @@ class Bar(unittest.TestCase):
             self.pump(.2)
             if name=="What you can say":
                 self.assertEqual((p.title,p.menu_open),("What you can say",True))
-        self.assertEqual(opened[1:],["Settings","History","Hide","Quit"])
+        self.assertEqual(opened,["Settings","History","Hide","Quit"])
         p.close_menu()
         p.line.set("hello")
         self.pump(.6)
@@ -184,7 +181,7 @@ class Bar(unittest.TestCase):
     def test_moves_off_the_target(self):
         p = self.panel
         self.pump(.6)
-        x,y = round(p.x.x),p.top+p.px(80)
+        x,y = round(p.x.x),p.top+p.px(16)
         p.avoid(x,y+400)
         self.assertEqual(p.anchor,1)
         p.avoid(x,y)
@@ -206,7 +203,7 @@ class Bar(unittest.TestCase):
             tell.assert_called_once_with(p.tries[0][0])
         with patch("shortcut.place",return_value=Path("nowhere")),patch("shortcut.add") as add:
             p.menu()
-            self.assertEqual([i[0] for i in p.items],["Using your ChatGPT plan","Settings","What you can say","History","Add to Start menu","Hide","Quit"])
+            self.assertEqual([i[0] for i in p.items],["Settings","What you can say","History","Add to Start menu","Hide","Quit"])
             p.pin()
             add.assert_called_once()
 

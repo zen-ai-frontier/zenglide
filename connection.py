@@ -131,6 +131,10 @@ class Session:
         """Who turns speech into words."""
         return self.helper(lambda service:bool(service.speech))
 
+    def mouth(self):
+        """Who can say things out loud with a natural voice."""
+        return self.helper(lambda service:bool(service.mouth))
+
     def looker(self):
         """Who looks things up on the web."""
         return self.helper(lambda service:service.looks)
@@ -695,7 +699,7 @@ class Account(Card):
             notes.save(language=code)
             self.voice()
         for i,(code,name) in enumerate(notes.LANGUAGES):
-            self.button("say"+code,name,70+194*(i%2),222+44*(i//2),186,lambda c=code:pick(c),main=code==now,h=38)
+            self.button("say"+code,name,70+194*(i%2),222+44*(i//2),186,lambda c=code:pick(c),on=code==now,h=38)
         self.bottom(self.voice)
 
     # ---- when to ask, and the shortcut -------------------------------------------------

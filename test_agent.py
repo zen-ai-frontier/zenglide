@@ -1,4 +1,5 @@
 """The agent without a network, a microphone or real input. Run build.py first."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 from array import array
 from pathlib import Path
 import sys
@@ -202,8 +203,10 @@ class Acting(unittest.TestCase):
         self.view(control())
         self.a.window = 1
         self.a.hands.front.return_value = False
-        for step in (dict(do="type",text="hi"),dict(do="key",keys="enter")):
-            self.assertIn("FAILED",self.do(**step))
+        for front in ("notepad","progman"):         # The bare desktop counts too: Enter there opens an icon.
+            with patch.object(H,"kind",return_value=front):
+                for step in (dict(do="type",text="hi"),dict(do="key",keys="enter")):
+                    self.assertIn("FAILED",self.do(**step))
         self.a.hands.type.assert_not_called()
         self.a.hands.keys.assert_not_called()
 

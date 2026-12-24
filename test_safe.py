@@ -1,4 +1,5 @@
 """Attacks a web page, file or message could try through the AI. Pretend windows and own folders only."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
 from pathlib import Path
 import sys
 import tempfile

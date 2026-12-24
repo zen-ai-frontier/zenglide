@@ -15,8 +15,8 @@ import zipfile
 here = Path(__file__).resolve().parent
 out = here/"dist"
 sys.path.insert(0,str(here))
-PARTS = ("agent","aloud","answers","bar","brain","bridge","card","connection","desktop","door","ears","faults","files","halo","hands","history","ink","mark","memory","notes","microphone",
-         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","spend","spoken","summon","uia","updates","vault","voice","wire")
+PARTS = ("agent","aloud","answers","bar","brain","bridge","card","connection","desktop","door","ears","faults","files","habits","halo","hands","history","ink","mark","memory","notes","microphone",
+         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","sense","spend","spoken","summon","uia","updates","vault","voice","wire")
 MAIN = """import os
 import sys
 try:

@@ -12,12 +12,15 @@ import re
 import subprocess
 import threading
 import time
+import winreg
+from sense import KNOWN
 
 u,k = c.WinDLL("user32"),c.WinDLL("kernel32")
 k.GetTickCount.restype = w.DWORD      # Signed, it goes negative after 25 days without a restart.
 u.GetForegroundWindow.restype = u.GetAncestor.restype = u.WindowFromPoint.restype = w.HWND
 u.GetAncestor.argtypes = [w.HWND,w.UINT]
 u.WindowFromPoint.argtypes = [w.POINT]
+k.OpenProcess.restype = w.HANDLE
 u.GetWindow.argtypes,u.GetWindow.restype = [w.HWND,w.UINT],w.HWND
 for name in ("IsIconic","IsWindow","IsWindowVisible","IsWindowEnabled","SetForegroundWindow","GetWindowTextLengthW"):
     getattr(u,name).argtypes = [w.HWND]
@@ -69,6 +72,25 @@ def chord(keys):
         raise ValueError(f"Unknown key {keys!r}")
     codes = [187 if p=="+" else VK[p] for p in parts]
     return [key(v) for v in codes]+[key(v,True) for v in reversed(codes)]
+
+
+NAMES = {}
+for _name,_vk in VK.items():
+    NAMES.setdefault(_vk,_name)
+
+
+def spell(keys):
+    """One way to write each shortcut, read exactly as chord() presses it, so a check never sees something else.
+
+    Modifiers come first (win, ctrl, alt, shift), then one key. Raises ValueError for anything that is not that."""
+    parts = [p.strip().lower() for p in re.split(r"\+(?!$)",keys) if p.strip()]
+    if not parts or any(p not in VK and p!="+" for p in parts):
+        raise ValueError(f"Unknown key {keys!r}")
+    codes = [187 if p=="+" else VK[p] for p in parts]
+    if any(v not in MODIFIERS for v in codes[:-1]):
+        raise ValueError("Press one key or shortcut at a time, with ctrl, alt, shift or win before the key")
+    held = [name for name,vk in (("win",91),("ctrl",17),("alt",18),("shift",16)) if vk in codes]
+    return "+".join(held+([] if codes[-1] in MODIFIERS else [NAMES[codes[-1]]]))
 
 
 def letters(text):
@@ -307,14 +329,15 @@ class Apps:
         if want in self.names:
             return self.names[want]
         for name in self.names:
-            if name.replace(" ","") in (tight,want.replace(" ","")):
+            if name.replace(" ","") in (tight,want.replace(" ","")) or re.fullmatch(re.escape(want)+r" (?:new|classic|desktop|preview)",name):
                 return self.names[name]
         if strict:
             return None
         inside = [n for n in self.names if re.search(r"\b"+re.escape(want)+r"\b",n) and "uninstall" not in n]
         if inside:
             return self.names[min(inside,key=len)]
-        near = difflib.get_close_matches(want,self.names,1,.8)
+        # A slip of the tongue starts with the same letter. 'Gmail' is not a slip for Mail.
+        near = difflib.get_close_matches(want,[n for n in self.names if n[:1]==want[:1]],1,.84) if len(want)>4 else []
         return self.names[near[0]] if near else None
 
     @staticmethod
@@ -329,9 +352,58 @@ def show_folder(name):
         raise RuntimeError("Windows could not open that folder")
 
 
-def browse(url):
-    """Open a web address in the user's own browser. Only http and https."""
+def program(hwnd):
+    """The file a window's program was started from."""
+    handle = k.OpenProcess(0x1000,False,owner(hwnd))
+    if not handle:
+        return ""
+    try:
+        buf,size = c.create_unicode_buffer(1024),w.DWORD(1024)
+        return buf.value if k.QueryFullProcessImageNameW(w.HANDLE(handle),0,buf,c.byref(size)) else ""
+    finally:
+        k.CloseHandle(w.HANDLE(handle))
+
+
+def installed(exe):
+    """Where a browser that is not open yet lives, or nothing."""
+    for root in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE):
+        try:
+            found = winreg.QueryValue(root,"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\"+exe).strip('"')
+            if os.path.isfile(found):
+                return found
+        except OSError:
+            continue
+    return ""
+
+
+def browsers(only=""):
+    """[(window, program)] of the open browser windows, the one in use first."""
+    found = []
+    for h in windows():
+        if kind(h).startswith(("chrome_widgetwin","mozillawindowclass")):
+            path = program(h)
+            name = os.path.basename(path).lower()
+            if name==only or not only and name in KNOWN:
+                found.append((h,path))
+    return found
+
+
+def tabs(path,urls):
+    """Several pages at once, each in its own tab."""
+    urls = [x for x in urls if re.match(r"https?://[^\s]+$",x,re.I)]
+    if urls:
+        subprocess.Popen([path,*urls],close_fds=True)
+
+
+def browse(url,path="",fresh=False):
+    """Open a web address, in the browser at path or else in the user's usual one. Only http and https."""
     if not re.match(r"https?://[^\s]+$",url,re.I):
         raise ValueError("Only web addresses can be opened")
+    if path:
+        try:
+            subprocess.Popen([path,*(["--new-window"] if fresh else []),url],close_fds=True)
+            return
+        except OSError:
+            pass                    # Moved or not allowed. Windows knows another way.
     if c.windll.shell32.ShellExecuteW(None,"open",url,None,None,1)<=32:
         raise RuntimeError("Windows could not open that address")
