@@ -1,0 +1,19 @@
+name: Something went wrong
+description: It did the wrong thing, or nothing at all
+labels: [bug]
+body:
+  - type: textarea
+    attributes: {label: What did you say or type?, placeholder: "Close every tab about shoes"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What happened, and what did you expect?}
+    validations: {required: true}
+  - type: dropdown
+    attributes: {label: Windows, options: [Windows 11, Windows 10, Not sure]}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Which AI?, placeholder: "OpenRouter, ChatGPT plan, Gemini..."}
+  - type: textarea
+    attributes:
+      label: Error list, if there is one
+      description: "It's in %USERPROFILE%\\.zenglide\\errors.txt. It lists places in the code, never what you said. Please don't paste a key or anything private here, because everybody can read this page."

@@ -199,7 +199,7 @@ def pick(place,has=(),kinds=(),older=0,deep=False,most=5000,until=None):
                 if e.is_dir(follow_symlinks=False):
                     if deep:
                         waiting.append(Path(e.path))
-                elif (not has or any(h in low for h in has)) and (not ends or os.path.splitext(low)[1] in ends) and info.st_mtime<=limit:
+                elif (not has or any(h in low for h in has)) and (not ends or os.path.splitext(low)[1] in ends) and (not older or info.st_mtime<=limit):
                     found.append((e.path,info.st_size,info.st_mtime))
             except OSError:
                 continue

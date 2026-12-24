@@ -9,12 +9,13 @@ out = Path(sys.argv[1]).resolve()
 if out.exists() and any(out.iterdir()):
     raise SystemExit(f"{out} is not empty")
 out.mkdir(parents=True,exist_ok=True)
-for file in sorted(here.glob("*.py"))+[here/n for n in ("README.md","PRIVACY.md","SECURITY.md","LICENSE")]:
+for file in sorted(here.glob("*.py"))+[here/n for n in ("README.md","PRIVACY.md","SECURITY.md","CONTRIBUTING.md","CODE_OF_CONDUCT.md","LICENSE")]:
     shutil.copyfile(file,out/file.name)
 shutil.copytree(here/"docs",out/"docs")
+shutil.copytree(here/".github",out/".github")
 (out/".gitignore").write_text("dist/\n__pycache__/\n*.pyc\n.env\n*.log\n",encoding="utf-8")
 bad = re.compile(r"sk-or-[\w-]{8,}|sk-[A-Za-z0-9]{20,}|[A-Z]:\\+Users\\+\w+|/Users/\w+|[\w.]+@(?:gmail|outlook|hotmail)\.\w+",re.I)
-found = [(str(f.relative_to(out)),m[0][:12]+"…") for f in out.rglob("*") if f.suffix in (".py",".md","",".txt") and f.is_file()
+found = [(str(f.relative_to(out)),m[0][:12]+"…") for f in out.rglob("*") if f.suffix in (".py",".md","",".txt",".yml",".svg") and f.is_file()
          for m in bad.finditer(f.read_text(encoding="utf-8",errors="ignore"))]
 print(f"{sum(f.is_file() for f in out.rglob('*'))} files in {out}")
 print("Look at these before publishing:",found) if found else print("No keys, e-mail addresses or personal paths found.")

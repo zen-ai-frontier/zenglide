@@ -1,0 +1,9 @@
+name: An idea
+description: Something you wish you could just say
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: {label: What would you say to it, and what should happen?}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: How do you do that now?}

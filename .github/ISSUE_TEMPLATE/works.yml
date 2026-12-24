@@ -1,0 +1,12 @@
+name: I tried it
+description: It works, or mostly works, on my PC. This helps more than you'd think
+labels: [report]
+body:
+  - type: textarea
+    attributes: {label: What did you try?}
+    validations: {required: true}
+  - type: input
+    attributes: {label: Windows version and which AI, placeholder: "Windows 10, Gemini key"}
+    validations: {required: true}
+  - type: textarea
+    attributes: {label: What felt slow, odd or missing?}

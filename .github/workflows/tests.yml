@@ -1,0 +1,24 @@
+name: Tests
+on:
+  push: {branches: [main]}
+  pull_request:
+permissions: {contents: read}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install pillow && pip install --no-deps sherpa-onnx-core==2.0.4
+      - run: python build.py
+      - name: Every test, on pretend replies and sound
+        shell: bash
+        run: |
+          bad=0
+          for t in test_*.py; do
+            if timeout 240 python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1
+              echo "::error file=$t::$(grep -E '^(FAIL|ERROR):|Error' out.txt | sort -u | head -12 | tr '\n' '|')"; fi
+          done
+          exit $bad

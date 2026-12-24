@@ -162,7 +162,10 @@ class Files(Base):
         self.assertEqual(names(kinds=["pdf"]),names(has=["invoice"]))
         self.assertEqual(names(kinds=["pictures"]),["cat.jpg"])
         self.assertEqual(names(older=30),["cat.jpg"])
+        ahead = time.time()+3*86400       # A camera or another PC with a wrong clock.
+        os.utime(self.down/"Invoice May.pdf",(ahead,ahead))
         self.assertEqual(len(names()),5)
+        self.assertEqual(names(older=30),["cat.jpg"])
 
     def test_moving_never_writes_over(self):
         a = self.agent("move the invoices")
