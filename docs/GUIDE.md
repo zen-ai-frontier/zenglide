@@ -42,7 +42,7 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 
 **Accounts.** Say which one, like "with my school account" or its address. If you don't, and there are several, it asks. Signing in is always yours to do.
 
-**Other AIs.** It can write to the ChatGPT, Claude or Gemini app, or their websites, wait for the answer, check it and send it back when something is missing. Your PC has to stay on and unlocked. This part is new.
+**Other AIs.** It can write to the ChatGPT, Claude or Gemini app, or their websites, wait for the answer, check it and send it back when something is missing. If it read your files, mail or pages first, or you didn't name that AI, it shows you what it is about to send and asks. Your PC has to stay on and unlocked. This part is new.
 
 **Reminders** can be up to a year away. If Zenglide was closed at the time, you get them when it opens.
 

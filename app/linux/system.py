@@ -238,11 +238,20 @@ def locked():
     """The lock screen is up. Whoever is talking then may not be the user."""
     if time.monotonic()-seen[0]>2:
         seen[0] = time.monotonic()
-        try:
-            got = subprocess.run(["loginctl","show-session",os.environ.get("XDG_SESSION_ID","self"),"-p","LockedHint","--value"],capture_output=True,text=True,timeout=2,env=outside()).stdout
-            seen[1] = got.strip()=="yes"
-        except (OSError,subprocess.SubprocessError):
-            seen[1] = False
+        said = []
+        for ask in (["loginctl","show-session",os.environ.get("XDG_SESSION_ID","self"),"-p","LockedHint","--value"],      # Not every lock screen tells both.
+                    ["gdbus","call","--session","--timeout","1","--dest","org.freedesktop.ScreenSaver","--object-path","/org/freedesktop/ScreenSaver","--method","org.freedesktop.ScreenSaver.GetActive"]):
+            try:
+                got = subprocess.run(ask,capture_output=True,text=True,timeout=2,env=outside())
+            except (OSError,subprocess.SubprocessError):
+                continue
+            word = got.stdout.strip().strip("(),").lower() if got.returncode==0 else ""
+            if word in ("yes","true","no","false"):
+                said.append(word in ("yes","true"))
+            if any(said):
+                break
+        if said:
+            seen[1] = any(said)             # Without any answer, what was known last still counts.
     return seen[1]
 
 

@@ -350,6 +350,20 @@ class Asking(Kept):
             a.perform({"do":"key","keys":"ctrl+v"})
             a.hands.keys.assert_not_called()
 
+    @unittest.skipUnless(sys.platform=="win32","The programs are called this on Windows")
+    def test_terminals_that_look_like_a_web_page(self):
+        for name,yes in (("Hyper.exe",True),("Tabby.exe",True),("Warp.exe",True),("chrome.exe",False),("HyperOffice.exe",False),("rioter.exe",False)):
+            self.assertEqual(bool(A.WEB_CONSOLES.search(name)),yes,name)
+
+    @unittest.skipUnless(sys.platform=="darwin","Only a Mac has these")
+    def test_checks_see_what_a_mac_really_presses(self):
+        finder = "cabinetwclass"
+        for keys,where,one in (("win+enter","","ctrl+enter"),("ctrl+enter","","ctrl+enter"),("win+shift+enter","","ctrl+enter"),("ctrl+shift+enter","","ctrl+enter"),
+                               ("win+down",finder,"enter"),("ctrl+down",finder,"enter"),("ctrl+o",finder,"enter"),("win+o",finder,"enter"),("ctrl+end",finder,"enter"),("enter",finder,"enter"),
+                               ("win+backspace",finder,"delete"),("delete",finder,"delete"),("win+alt+backspace",finder,"shift+delete"),("win+shift+backspace",finder,"shift+delete"),
+                               ("ctrl+c","","ctrl+c"),("win+c","","ctrl+c"),("ctrl+end","","ctrl+end"),("a","","a")):
+            self.assertEqual(A.H.spell(keys,where),one,(keys,where))
+
     @unittest.skipIf(sys.platform=="darwin","Command and Control mean something else there")
     def test_keys_are_read_the_way_they_are_pressed(self):
         for keys in ("alt+enter+tab","m+ctrl","enter+enter","alt+v+tab","tab+enter"):

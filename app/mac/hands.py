@@ -17,7 +17,7 @@ from apps import Halt,Known,plain
 from grip import Grip,parts,spelling
 
 # The app speaks of windows by the kinds that Windows has. These are the ones here that behave the same.
-TERMINALS = {"com.apple.Terminal","com.googlecode.iterm2","dev.warp.Warp-Stable","net.kovidgoyal.kitty","com.mitchellh.ghostty","org.alacritty","com.github.wez.wezterm","co.zeit.hyper"}
+TERMINALS = {"com.apple.Terminal","com.googlecode.iterm2","dev.warp.Warp-Stable","net.kovidgoyal.kitty","com.mitchellh.ghostty","org.alacritty","com.github.wez.wezterm","co.zeit.hyper","org.tabby","dev.commandline.waveterm","com.raphaelamorim.rio","org.contourterminal.Contour","com.termius-dmg.mac","dev.warp.Warp-Preview","dev.warp.Warp"}
 SHELL = {"progman","workerw","shell_traywnd"}
 BROWSERS = {"com.google.Chrome":"chrome.exe","com.apple.Safari":"safari.exe","org.mozilla.firefox":"firefox.exe","com.microsoft.edgemac":"msedge.exe","com.brave.Browser":"brave.exe",
             "com.operasoftware.Opera":"opera.exe","com.vivaldi.Vivaldi":"vivaldi.exe","company.thebrowser.Browser":"arc.exe","app.zen-browser.zen":"zen.exe","org.chromium.Chromium":"chromium.exe",
@@ -379,9 +379,20 @@ def translate(held,name,where=""):
     return held,name
 
 
-def spell(keys):
-    """One way of writing a shortcut, in Windows' words, so that every check on what is pressed sees through the Mac's own ones."""
+def spell(keys,where=""):
+    """One way of writing a shortcut, in Windows' words, so that every check on what is pressed sees through the Mac's own ones.
+
+    It goes by what translate() really presses, with every combination that does the same."""
     text = spelling(keys)
+    *held,name = text.split("+")
+    if held and name:
+        real,key = translate(set(held),name,where)
+        if name in ("backspace","delete") and ("win" in held or "win" in real):
+            return "shift+delete" if {"alt","shift"}&set(held) else "delete"       # Command+Option+Delete skips the Trash.
+        if key=="enter" and {"win","ctrl"}&real:
+            return "ctrl+enter"
+        if where=="cabinetwclass" and "win" in real and key in ("down","o"):
+            return "enter"                  # Both open what is selected in the Finder.
     text = {"win+backspace":"delete","win+down":"enter","win+o":"enter","win+q":"alt+f4"}.get(text,text)
     return re.sub(r"^win\+(?=(?:shift\+)?[a-z]$)","ctrl+",text)
 

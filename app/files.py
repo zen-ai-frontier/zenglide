@@ -82,7 +82,7 @@ def changed(path):
 
 def show(path):
     """Open with its normal app. Programs and scripts are only shown in their folder, never run."""
-    if safe.runs(path):
+    if safe.code(path):
         reveal(path)
         return False
     if not system.start(path):

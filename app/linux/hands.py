@@ -15,7 +15,7 @@ from grip import Grip,spelling as spell
 from x import D,X
 
 # The app speaks of windows by the kinds that Windows has. These are the ones here that behave the same.
-TERMINALS = re.compile(r"term|konsole|alacritty|kitty|ptyxis|kgx|console|tilix|terminator|guake|yakuake|ghostty|foot",re.I)
+TERMINALS = re.compile(r"term|konsole|alacritty|kitty|ptyxis|kgx|console|tilix|terminator|guake|yakuake|ghostty|foot|rxvt|^st(?:$|[^a-z])|warp|^hyper|tabby|^rio$|contour|^wave|cool-retro|terminology|sakura|guake|tilda|^zutty",re.I)
 FILERS = re.compile(r"nautilus|nemo|thunar|dolphin|pcmanfm|caja|org\.gnome\.files",re.I)
 STARTERS = re.compile(r"krunner|rofi|dmenu|wofi|ulauncher|albert|appfinder|xfrun|synapse|gnome-do|kupfer",re.I)       # typed there, a command runs
 SHELL = {"progman","workerw","shell_traywnd"}
@@ -37,6 +37,38 @@ def called(h):
     return x.prop(h,"WM_CLASS",True).decode("utf-8","replace").strip("\0").split("\0")[-1].lower()
 
 
+shells = {}
+
+
+def shell(pid):
+    """Commands run in this program: something it started has a terminal of its own. Names can't tell all of them."""
+    if not pid:
+        return False
+    when,was = shells.get(pid,(0,False))
+    if time.monotonic()-when<5:
+        return was
+    def tty(n):
+        with open(f"/proc/{n}/stat",encoding="utf-8",errors="ignore") as f:
+            return int(f.read().rsplit(")",1)[1].split()[4])
+    found = False
+    try:
+        own = tty(pid)
+        for task in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{task}/children",encoding="utf-8") as f:
+                for child in f.read().split():
+                    try:
+                        n = tty(child)
+                    except (OSError,ValueError,IndexError):
+                        continue
+                    found = found or n!=own and 136<=(n>>8&0xfff)<=143
+    except (OSError,ValueError,IndexError):
+        pass
+    if len(shells)>300:
+        shells.clear()
+    shells[pid] = time.monotonic(),found
+    return found
+
+
 def kind(h):
     kinds = x.prop(h,"_NET_WM_WINDOW_TYPE")
     if kinds and kinds[0]==x.atom("_NET_WM_WINDOW_TYPE_DOCK"):
@@ -44,7 +76,7 @@ def kind(h):
     if kinds and kinds[0]==x.atom("_NET_WM_WINDOW_TYPE_DESKTOP"):
         return "progman"
     name = called(h)
-    return "windows.ui.core.corewindow" if STARTERS.search(name) else "consolewindowclass" if TERMINALS.search(name) else "cabinetwclass" if FILERS.search(name) else name
+    return "windows.ui.core.corewindow" if STARTERS.search(name) else "consolewindowclass" if TERMINALS.search(name) or not browser(h) and shell(owner(h)) else "cabinetwclass" if FILERS.search(name) else name
 
 
 def owner(h):

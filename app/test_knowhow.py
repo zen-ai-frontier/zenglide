@@ -21,7 +21,7 @@ def shop(*names,kind="button",y=300):
 class Knowing(unittest.TestCase):
     def test_only_what_fits(self):
         for words,head in (("open google classroom and draft my newest english assignment","Schoolwork"),("order a shawarma from talabat","Ordering"),("tell Omar I'm late","Messages"),
-                           ("explain what I'm looking at","Explaining"),("could you check this for mistakes","Checking"),("find the cheapest airpods","Comparing"),("fill in this form","Forms"),
+                           ("explain what I'm looking at","Explaining"),("could you check this for mistakes","Checking"),("find the cheapest airpods","Comparing"),("which of these earbuds should I get","Comparing"),("which laptop would you pick","Comparing"),("is this worth it","Comparing"),("fill in this form","Forms"),
                            ("draft a reply to him","Messages"),("ساعدني في الواجب","Schoolwork")):
             self.assertIn(head,K.brief(words),words)
         for words in ("open Spotify","turn the volume down","tell me a joke","close all tabs about pizza","make it dark mode","what's the weather"):

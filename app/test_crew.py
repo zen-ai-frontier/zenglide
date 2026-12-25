@@ -151,6 +151,20 @@ class Crew(unittest.TestCase):
         with self.assertRaises(ValueError):
             C.send(self.a,"evil.example","x")
 
+    def test_what_was_read_is_shown_before_it_goes_out(self):
+        self.a.words,self.a.permit = "tell ChatGPT to name my app",Mock()
+        self.give()
+        self.a.permit.assert_not_called()       # They named it, and nothing of theirs was read.
+        self.a.crew.clear(); self.a.cleared.clear(); self.a.steps.append("Read the page, 900 letters")
+        self.give("Private things "*40)
+        self.assertIn("more letters to ChatGPT",self.a.permit.call_args.args[1])
+
+    def test_naming_one_is_no_yes_for_another(self):
+        for words in ("ask Claude for a name","make me an app","ask an AI"):
+            self.a.words,self.a.permit = words,Mock(side_effect=A.No("x"))
+            with self.assertRaises(A.No,msg=words):
+                C.send(self.a,"ChatGPT","x")
+
     def test_the_answer_is_read_when_it_is_finished(self):
         self.give()
         self.pages(("Name my app",True,[]),("Name my app\nTry Gy",True,[]),("Name my app\nTry GymDay\nGym",True,[]),("Name my app\nTry GymDay\nGym log",False,[]))

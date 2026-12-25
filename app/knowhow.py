@@ -45,11 +45,12 @@ KNOW = {
 - Here say may be up to 130 words. Start with what it is and its point, in one plain sentence. Then how it works or what it says, in a few short sentences in a sensible order, with the numbers that matter. Explain any word they may not know the moment you use it. One everyday comparison if the idea is hard. End with what it means for them, or what to do.
 - For an error: what happened, whether it is serious, and the one thing to try first.
 - When it helps, point at the part you are talking about."""),
-"compare":(re.compile(r"\b(?:compare|cheap(?:er|est)|best (?:price|deal|value)|lowest price|which (?:one )?(?:is better|should i (?:get|buy))|vergleich\w*|compara\w*|confronta\w*)\b|قارن|أرخص",re.I),
+"compare":(re.compile(r"\b(?:compare|cheap(?:er|est)|best (?:price|deal|value)|lowest price|which\b.{0,40}?\b(?:is (?:better|best)|(?:should|do|would) (?:i|you|we) (?:get|buy|pick|choose|take|recommend))|(?:is it|are they|is this|is that) worth (?:it|buying|the)|what should i (?:buy|get)|vergleich\w*|compara\w*|confronta\w*)\b|قارن|أرخص",re.I),
 """Comparing, done well:
+- When the choices are on the screen or named by them, choose from those and look nothing up unless a fact is missing.
 - The same thing in every shop: same model, size, new or used. Count delivery, and leave out prices that need a membership.
 - Look in the shops of their country and in their currency. Use research first, then open the two or three best pages to see the price of today.
-- Say the winner and its full price first, then the runner-up and why someone would take that one. Buy nothing."""),
+- Always pick one, by what they said matters to them (when it arrives, the price). Say the winner and its full price first, then the runner-up and why someone would take that one. Buy nothing."""),
 "form":(re.compile(r"\b(?:fill (?:in|out|this|it|the|that)|application form|sign[- ]?up form|registration form|this form|the form|formular|formulaire|formulario|modulo)\b|استمارة|表格",re.I),
 """Forms, done well:
 - Use page first to see every question, also on what is further down. Fill what they told you or what you find where they keep it (their CV, an earlier mail, what you remember). Write all fields you know in one go.

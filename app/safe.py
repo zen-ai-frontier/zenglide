@@ -46,6 +46,21 @@ def runs(name):
     return app is None or app in RUNNERS
 
 
+class Entry:
+    """A path, spoken to like a line of a folder."""
+    def __init__(self,path):
+        self.path,self.name = str(path),os.path.basename(str(path))
+    def is_dir(self):
+        return os.path.isdir(self.path)
+    def is_file(self):
+        return os.path.isfile(self.path)
+
+
+def code(path):
+    """Opening this starts a program: by its name, or on a Mac and Linux by what it is."""
+    return runs(path) or system.executable(Entry(path))
+
+
 def named(name,words):
     """The user said this name themselves."""
     name = " ".join(re.findall(r"\w+",name.lower()))

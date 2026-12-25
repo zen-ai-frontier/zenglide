@@ -76,7 +76,7 @@ for _name,_vk in VK.items():
     NAMES.setdefault(_vk,_name)
 
 
-def spell(keys):
+def spell(keys,where=""):
     """One way to write each shortcut, read exactly as chord() presses it, so a check never sees something else.
 
     Modifiers come first (win, ctrl, alt, shift), then one key. Raises ValueError for anything that is not that."""

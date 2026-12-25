@@ -23,7 +23,7 @@ def parts(keys):
     return held,None if found[-1] in MODIFIERS else found[-1]
 
 
-def spelling(keys):
+def spelling(keys,where=""):
     held,name = parts(keys)
     return "+".join(held+([name] if name else []))
 

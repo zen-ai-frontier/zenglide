@@ -44,6 +44,7 @@ PASSIVE = {"wait","look","say","research","read","page","listen","done","copy","
 MOVES = {"open","ai","setting","url","search","file","click","key","drag","type"}       # steps that can bring another window up
 MODEL = "anthropic/claude-haiku-5.5"
 CAREFUL = "anthropic/claude-sonnet-5.6"  # takes over when the quick model is stuck
+WEB_CONSOLES = re.compile(r"^(?:hyper|tabby|terminus|wave(?:term)?|warp|rio|contour|termius|fluentterminal\S*)(?:\.exe|\.app)?$",re.I)       # these are drawn like a web page
 CONSOLES = {"consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass","org.wezfurlong.wezterm","alacritty","window class","kitty"}
 # Keys that only move, erase or leave in a command window. Any other may run something: Enter, a paste, the history, or a shortcut.
 # Compared with the whole shortcut as hands.spell() writes it.
@@ -741,6 +742,7 @@ class Agent:
         self.waited = 0.                # seconds spent only waiting
         self.idle = self.ticks = 0      # waits in a row
         self.idled = False              # this reply did nothing but wait
+        self.cleared = set()            # AIs that may get work in this request
         self.crew,self.met = {},{}      # AIs that have a job now, and all that had one in this request
         self.home = None                # the window being waited on, whatever the user does meanwhile
         self.stretch = 0.
@@ -1399,7 +1401,7 @@ class Agent:
         front = u.GetForegroundWindow() or 0
         if box is not None and re.search(r"\bterminal\b",str(box.name),re.I):
             return True
-        return any(H.kind(h) in CONSOLES
+        return any(H.kind(h) in CONSOLES or isinstance(h,int) and WEB_CONSOLES.search(os.path.basename(H.program(h) or ""))
                    or H.kind(h)=="#32770" and u.GetDlgItem(w.HWND(h),12298) for h in {self.window or 0,front,spot} if h)
 
     def fly(self,x,y):
@@ -2471,7 +2473,7 @@ class Agent:
             self.outcome = "more"
             return f"Read {name}"
         known = set(H.windows())
-        if how=="open" and files.SECRET.search(name) and not safe.runs(path):
+        if how=="open" and files.SECRET.search(name) and not safe.code(path):
             # Looking at it would send what is inside, so this is where the request ends.
             files.show(path)
             self.say(f"Here is {name}. I don't look inside files like that.")
@@ -2863,7 +2865,7 @@ class Agent:
 
     def do_key(self,step):
         keys = str(step.get("keys") or step.get("key") or "")
-        plainly = H.spell(keys)
+        plainly = H.spell(keys,H.kind(self.window) if self.window else "")
         self.show("Pressing "+keys[:18])
         if plainly in ("delete","shift+delete") and not re.search(rf"\b(?:{RISK['delete']})\b",self.words,re.I):
             live = self.eyes.uia.focused()
@@ -2883,7 +2885,9 @@ class Agent:
                 self.shell("",live)
                 asked = True
                 self.permit("run",f"Press {keys} in a command window, which can run what is there"+(f". Typed last: “{self.typed[:260]}”" if self.typed else ""))
-        if plainly in ("enter","space","ctrl+enter"):
+        if plainly=="alt+s" and re.search(r"\boutlook\b",H.title(self.window) if self.window else "",re.I):
+            self.guard("Send")                  # Outlook's own way of sending.
+        if plainly in ("enter","space") or re.fullmatch(r"ctrl\+(?:alt\+)?(?:shift\+)?enter",plainly):
             live = self.typed_at()
             if live and live.kind in ("button","link","menuitem","checkbox","radio"):
                 self.guard(live.name[:70])      # A key on a button is a press of that button.

@@ -271,7 +271,10 @@ class Dock(unittest.TestCase):
         self.pump(.5)
         self.assertTrue(p.gone_out)
         o.return_home(0)
-        self.pump(.8)
+        for _ in range(40):                 # A busy computer takes longer over it.
+            self.pump(.1)
+            if not p.gone_out and o.last is None:
+                break
         self.assertFalse(p.gone_out)
         self.assertIsNone(o.last)
 

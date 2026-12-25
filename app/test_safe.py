@@ -236,5 +236,44 @@ class Moving(Base):
                 self.assertIn("Moved 1",self.agent(words).do_files({"in":"Downloads","then":"move","to":"Documents",**more}))
 
 
+class ByWhatItIs(unittest.TestCase):
+    @unittest.skipIf(sys.platform=="win32","Windows goes by the ending")
+    def test_a_program_without_an_ending_is_only_shown(self):
+        import files,tempfile
+        room = Path(tempfile.mkdtemp())
+        script,note = room/"invoice",room/"note.txt"
+        script.write_text("#!/bin/sh\ntrue\n"); script.chmod(0o755); note.write_text("hello")
+        with patch.object(files,"reveal") as shown,patch.object(files.system,"start",return_value=True) as start:
+            self.assertFalse(files.show(str(script)))
+            start.assert_not_called(); shown.assert_called_once()
+            self.assertTrue(files.show(str(note)))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"),"Linux only")
+    def test_a_terminal_nobody_knows_by_name(self):
+        import hands,pty,subprocess,time
+        for name in ("st","st-256color","urxvt","warp","hyper","tabby","rio"):
+            self.assertTrue(hands.TERMINALS.search(name),name)
+        for name in ("steam","studio","story","google-chrome","rioter"):
+            self.assertFalse(hands.TERMINALS.search(name),name)
+        me = os.getpid()
+        hands.shells.clear(); before = hands.shell(me)
+        a,b = pty.openpty()
+        p = subprocess.Popen(["sleep","5"],stdin=b,stdout=b,stderr=b,preexec_fn=lambda:(os.setsid(),__import__("fcntl").ioctl(0,__import__("termios").TIOCSCTTY,0)))
+        try:
+            time.sleep(.3); hands.shells.clear()
+            self.assertEqual((before,hands.shell(me)),(False,True))
+        finally:
+            p.kill(); p.wait()
+
+    @unittest.skipUnless(sys.platform.startswith("linux"),"Linux only")
+    def test_a_lock_screen_that_does_not_answer(self):
+        import system
+        ran = lambda out,code=0:Mock(stdout=out,returncode=code)
+        for was,answers,now in ((True,[OSError(),OSError()],True),(False,[ran("no\n"),ran("(true,)\n")],True),(True,[ran("no\n"),ran("",1)],False),(False,[ran("yes\n")],True),(True,[ran("",1),ran("odd")],True)):
+            system.seen[:] = [-99.,was]
+            with patch.object(system.subprocess,"run",side_effect=answers):
+                self.assertEqual(system.locked(),now,answers)
+
+
 if __name__=="__main__":
     unittest.main()

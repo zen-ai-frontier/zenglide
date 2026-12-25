@@ -31,6 +31,11 @@ def flat(text):
     return " ".join(str(text or "").split()).lower()
 
 
+def spoken(name,words):
+    """The user said the name of this AI."""
+    return re.sub(r"[^a-z]","",name.lower()) in re.sub(r"[^a-z]","",str(words or "").lower())
+
+
 def which(name):
     """The AI that is meant, by the name Zenglide uses for it."""
     want = re.sub(r"[^a-z]","",str(name or "").lower())
@@ -169,8 +174,11 @@ def send(a,name,text,where="",more=False):
     old = a.crew.get(name)
     if old and not more:
         raise ValueError(f"{name} already has a job. Get it with answers first, or write \"more\":true to go on in the same chat")
-    if not (NAMED.search(a.words) or MEANT.search(a.words)):
-        a.permit("send",f"“{text[:260]}{'…' if len(text)>260 else ''}” to {name}")     # Not what the user spoke of, so they decide.
+    # They named this very AI, and nothing of theirs was read on the way: that is their yes. Otherwise they see what goes where first.
+    seen = any(s.startswith(("Read ","Listed ","Copied ","Looked through")) for s in a.steps)
+    if name not in a.cleared and (seen or not spoken(name,a.words)):
+        a.permit("send",f"“{text[:260]}”{f' and {len(text)-260} more letters' if len(text)>260 else ''} to {name}")
+    a.cleared.add(name)
     a.show(f"Asking {name}")
     old = old or a.met.get(name)
     if more:
