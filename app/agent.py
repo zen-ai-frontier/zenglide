@@ -6,7 +6,6 @@ never. Either way consequential controls run only when the user's own words call
 on a web page cannot spend, send or delete on its own.
 """
 import base64
-import ctypes as c
 from ctypes import wintypes as w
 import io
 import json
@@ -16,16 +15,20 @@ import threading
 import time
 from pathlib import Path
 import urllib.parse
-from PIL import Image,ImageChops,ImageGrab
+from PIL import Image,ImageChops
+import alarms
 import aloud
+import crew
 import files
 import habits
+import knowhow
 import manners
 import notes
 import past
 import pc
 import safe
 import sense
+import system
 import hands as H
 from halo import light
 from hands import Halt,Hands,browse,u
@@ -37,8 +40,8 @@ from faults import note
 ROUNDS,MINUTES = 60,20          # for working. Waiting for something slow is not counted
 PATIENCE = 180*60              # seconds of waiting in one request
 TICKS = 45,60,90,120,180       # how long to watch before the model takes a look itself
-PASSIVE = {"wait","look","say","research","read","page","listen","done","copy","remind","pc","talk","remember","forget","private","aloud"}
-MOVES = {"open","setting","url","search","file","click","key","drag","type"}       # steps that can bring another window up
+PASSIVE = {"wait","look","say","research","read","page","listen","done","copy","remind","pc","talk","remember","forget","private","aloud","answers","note"}
+MOVES = {"open","ai","setting","url","search","file","click","key","drag","type"}       # steps that can bring another window up
 MODEL = "anthropic/claude-haiku-5.5"
 CAREFUL = "anthropic/claude-sonnet-5.6"  # takes over when the quick model is stuck
 CONSOLES = {"consolewindowclass","cascadia_hosting_window_class","mintty","putty","virtualconsoleclass","org.wezfurlong.wezterm","alacritty","window class","kitty"}
@@ -59,7 +62,7 @@ CLICKABLE = {"button","checkbox","dropdown","textbox","link","item","menuitem","
 RULES = """You are Zenglide. You operate the user's Windows laptop for them, fast, like a skilled friend at the keyboard.
 Reply ONLY with JSON objects, one per line. The first character you write is {. No thoughts, no other text. Each line runs the moment you write it, in order.
 
-{"do":"open","app":"Chrome"}  open or switch to any app, website (Gmail, YouTube...), open window or folder (Downloads, Documents, Desktop...) by name. For a website it goes to the tab that is open already, or a new tab in the browser in use. Gmail is a website and never the Mail app
+{"do":"open","app":"Chrome"}  open or switch to any app, website (Gmail, YouTube...), open window or folder (Downloads, Documents, Desktop...) by name. For a website it goes to the tab that is open already, or a new tab in the browser in use. Gmail is a website and never the Mail app. "account":"school.com" opens a website as another person or account of theirs, by address, school or name
 {"do":"url","url":"https://..."}  open a web page in a new tab of the browser in use
 {"do":"research","ask":["question 1","question 2"]}  look things up on the live web. 1 to 4 short, different questions. "deep":true with up to 8 for in-depth work
 {"do":"read","urls":["https://..."]}  read public web pages in the background, up to 6 at once. "links":true also lists their links, to go further into a site
@@ -73,7 +76,10 @@ Reply ONLY with JSON objects, one per line. The first character you write is {. 
 {"do":"setting","page":"bluetooth"}  open a page of Windows Settings directly: wifi, display, sound, startup, storage, uninstall, update, default apps, dark mode, mouse... Then change it there
 {"do":"windows","has":["word"],"then":"close"}  many open windows at once. "except":true turns it round. then: close, minimize
 {"do":"copy","text":"..."}  put text on the clipboard
-{"do":"remind","minutes":10,"text":"..."}  show a reminder later
+{"do":"remind","minutes":10,"text":"..."}  show a reminder later, also days from now: {"do":"remind","at":"2026-12-28 17:00","text":"..."}
+{"do":"note","title":"Gym app","text":"..."}  write something into the user's own notes, a file in Documents, Zenglide notes. The same title adds to the same note
+{"do":"ai","name":"ChatGPT","text":"..."}  give another AI a job, with the user's own sign-in: Claude, ChatGPT, Gemini, Copilot, Grok, Perplexity or DeepSeek. Opens its app, or its site when there is no app, begins a new chat, writes the text and sends it. "where":"web" only if the user wants it in the browser. "more":true goes on in the same chat. Always put text last
+{"do":"answers"}  wait until every AI that has a job is finished, and get what they wrote
 {"do":"click","id":12,"name":"Save"}  click a listed control. Always copy its name too. If it is not listed, give picture pixels: {"do":"click","x":300,"y":200}. Options: "count":2, "button":"right"
 {"do":"type","id":12,"name":"Search","text":"..."}  type into a text box. Put "clear":true before text to replace what is there, and "enter":true before text to press Enter after. Always put text last. Leave out id to type where the cursor is
 {"do":"set","id":12,"name":"Volume","value":60}  move a slider to a number
@@ -121,6 +127,9 @@ How to work:
 - For deep research, ask several different questions at once, then a second round only for real gaps. Name the sources at the end of a report.
 - When the user asks you to research something and names no place to put it, the answer goes in one say: first the answer itself in one or two sentences, then the few facts that matter with their numbers and dates, then "Sources:" and the names of the sites. Up to 170 words. Use only what the findings say, say where they disagree, and never fill a gap from memory.
 - For anything about many tabs or many things in a list, use tabs, list, files, windows or each. Never open, check and delete one by one. When the user names the word to look for, give it straight away without looking first. "About pizza" is a meaning, not a word: a margherita recipe counts. If you can already see the names of all the tabs or files, pick by titles straight away, all in one step. If not, get them with then list first. Use inside or read only when the names cannot tell. After closing, you are given what is left: don't check again.
+- When the user blurts out an idea or a project, first keep it with note, in their own words, so nothing is lost. If they only wanted it kept, say so in a few words and stop. If they want it made, or name an AI for it, carry on: use the AIs they named, or else pick from the ones you are told about. One AI is enough for one thing. Use more when there are parts that don't need each other, like the building and the words for it, or when they want opinions compared, and give each its own part. Ask the user one question first only if the whole job would go wrong without the answer.
+- Write to another AI like a good boss: what it is for and for whom, everything the user said about it, what must be in it, what to leave out, and the form the answer should have. Tell it to choose sensibly instead of asking back. Leave out anything private the user did not mean to share. Give every AI its job first, then use answers once.
+- Check what an AI made against what the user asked for. If something is missing or wrong, tell it exactly what with more, twice at most. Files or a preview it made are in its window: open and look at them. Then add the outcome to the note, and tell the user in one say what is ready, where it is, what is not done, and what you need from them.
 - Prefer the quickest route: url or search over clicking through pages, shortcuts over menus, ids over pixels.
 - Often you get only the list of controls and text, because it is faster. Ask for a picture when the list is not enough: images, colours, layout, canvases, or a control you cannot find. x,y only work with a picture.
 - "Further on the page" lists what is not on screen yet. Read it and use its ids directly. It scrolls there by itself, so do not scroll to look for things that are listed.
@@ -153,10 +162,11 @@ def plain(text):
 
 def rules(level):
     """The same rules, honest about when Zenglide asks. The app does the asking, never the model."""
+    rules_ = RULES+system.MODEL_RULES
     if level=="never":
-        return RULES
+        return rules_
     when = "every step" if level=="every" else "paying, sending, deleting, installing or running something"
-    return RULES.replace("You act at once and never ask for approval.",f"You act at once. The user chose that Zenglide asks them before {when}, and it does that by itself.").replace(
+    return rules_.replace("You act at once and never ask for approval.",f"You act at once. The user chose that Zenglide asks them before {when}, and it does that by itself.").replace(
         "Never ask for permission or confirmation.",f"Never ask for permission yourself: write the step, and Zenglide shows the user a question when their settings want one. If they said no to a step, leave it out and do not look for another way to do the same.")
 
 
@@ -174,7 +184,7 @@ Match their language and how casual they are. Plain sentences, no lists, no mark
 
 # Conversation that needs no look at the screen, so it skips the step that decides what to do. The whole sentence has to fit.
 CHAT = re.compile(r"(?:(?:hey|hi|hello|so|ok|okay|well|zenglide)[ ,]+)*(?:"
-                  r"how are you(?: doing| feeling)?(?: today)?|what's up|who are you|are you (?:alive|conscious|human|real|an ai)|"
+                  r"(?:good (?:morning|evening|afternoon),? )?how are you(?: doing| feeling)?(?: today)?|how'?s it going|how have you been|merry christmas|what's up|who are you|are you (?:alive|conscious|human|real|an ai)|"
                   r"(?:tell|make) me (?:a |another )?(?:joke|laugh|fun fact|something interesting)|i'?m (?:so |really |very )?(?:bored|sad|lonely|tired|stressed|happy|nervous)|"
                   r"(?:thank you|thanks|thx)(?: so much| a lot)?|(?:good )?(?:morning|night|evening)|"
                   r"(?:what do you think|what's your (?:view|opinion|take)|do you (?:believe|think)) (?:about |of |on |in |that )?(?!.*\b(?:this|that|these|those|it|here|him|her|them|screen|page|tab|file|email|mail|message|photo|picture|video|my|latest|news|today|price)\b).+"
@@ -184,12 +194,12 @@ CHAT = re.compile(r"(?:(?:hey|hi|hello|so|ok|okay|well|zenglide)[ ,]+)*(?:"
 RISK = {
     "delete":r"delet\w*|remov\w*|eras\w*|discard|wip\w*|trash|bin|uninstall\w*|format|reset|clear|empty|get rid|clean\w*",
     "pay":r"pay\w*|buy\w*|purchas\w*|order\w*|checkout|check out|subscrib\w*|donat\w*|bid|book\w*|reserv\w*|transfer\w*|top up|upgrade",
-    "send":r"send\w*|publish\w*|submit\w*|reply|respond|answer (?:him|her|them|it)|tweet|share|forward|invite|upload|"
+    "send":r"send\w*|publish\w*|submit\w*|(?:turn|hand)(?:ing|ed)? (?:it |this |that |them |my \w+ |the \w+ )?in|mark(?:ed)? (?:it |this )?(?:as )?done|reply|respond|answer (?:him|her|them|it)|tweet|share|forward|invite|upload|"
            # 'email Sam' asks for it. 'my latest email' does not.
            r"(?<!my )(?<!the )(?<!an )(?<!a )(?<!last )(?<!latest )(?<!new )(?<!unread )(?<!this )(?<!that )(?<!any )(?<!his )(?<!her )"
            r"(?:email|e-mail|message|text|post|comment|call)",
     "install":r"install\w*|download\w*|updat\w*|run|setup|set up|get",
-    "account":r"sign\w*|log\w*|register\w*|join\w*|accept\w*|agree\w*|allow\w*|grant\w*|authori\w*|approv\w*|permission\w*",
+    "account":r"sign\w*|log\w*|register\w*|join\w*|accept\w*|agree\w*|allow\w*|grant\w*|authori\w*|approv\w*|permission\w*|enrol\w*|creat\w* (?:an? |my |the )?(?:new )?(?:\w+ )?account",
 }
 ABROAD = {      # the same buttons in other languages, checked on the control and in the request alike
     "delete":r"lösch\w*|supprim\w*|elimin\w*|borrar?|borra\w*|verwijder\w*|usuń|usun\w*|exclu[ií]\w*|apagar|cancella\w*|удал\w*|sil|删除|削除|삭제",
@@ -202,9 +212,11 @@ LEADS = r"(?:(?:yes|ok|okay|confirm|complete|continue|finish|proceed|agree|jetzt
 LABEL = {
     "delete":r"delete|erase|discard|wipe|empty (?:recycle )?bin|move to (?:bin|trash)|uninstall|reset|format",
     "pay":r"pay|buy|purchase|place (?:your )?order|order now|checkout|check out|subscribe|donate|place bid|book now|transfer|send money",
-    "send":r"send|post|publish|submit|tweet|share now|reply all",
+    "send":r"send|post|publish|submit|turn in|hand in|mark as done|tweet|share now|reply all",
     "install":r"install",
-    "account":r"accept|i agree|agree|allow|grant|authori[sz]e|approve",
+    # 'Continue with Google' ties an account to something. 'Continue with your order' does not.
+    "account":r"accept|i agree|agree|allow|grant|authori[sz]e|approve|(?:continue|sign in|sign up|log in|register) (?:with|as) (?!(?:my |your |the |this )?(?:order|purchase|booking|checkout|cart|basket|payment|free|out)\b)\w+|"
+              r"sign up|create (?:an? |my |your )?(?:\w+ )?account|register|enrol(?:l)?|join class",
 }
 
 
@@ -449,7 +461,7 @@ class No(Exception):
 ALLOW = re.compile(r"\W*(?:(?:yes|ok|okay|sure)\W+)?(?:please\W+)?(?:allow(?: it| that)?|go ahead|do it)\W*(?:please)?\W*",re.I)
 DENY = re.compile(r"\W*(?:no|nope|don'?t(?: do (?:it|that))?|do not|cancel(?: it| that)?|no\W+(?:thanks|don'?t(?: do (?:it|that))?))\W*",re.I)
 TITLES = {"pay":"Go ahead and pay?","send":"Send this?","delete":"Delete this?","install":"Install this?","account":"Agree to this?","run":"Run this?","step":"Do this?"}
-STEPPED = {"open","setting","url","search","file","files","undo","windows","tabs","list","each","click","type","set","key","drag"}
+STEPPED = {"open","ai","setting","url","search","file","files","undo","windows","tabs","list","each","click","type","set","key","drag"}
 PRICE = re.compile(r"(?:[$€£₹¥]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£₹¥]|(?:USD|EUR|GBP|INR|PKR|AED)\b))")
 
 
@@ -537,7 +549,7 @@ def describe(items,budget=5200,off=False):
 
 def clip(box):
     """The part of a window that is on any monitor."""
-    x,y,wide,high = (u.GetSystemMetrics(n) for n in (76,77,78,79))
+    x,y,wide,high = H.everywhere()
     a,b,r,d = box
     return max(x,a),max(y,b),min(x+wide,r),min(y+high,d)
 
@@ -549,7 +561,7 @@ class Eyes:
 
     def shot(self,hwnd,every):
         """(image, x, y). The app's own window, or the whole screen when asked or when there is no app."""
-        full = 0,0,u.GetSystemMetrics(0),u.GetSystemMetrics(1)
+        full = 0,0,*system.screen()
         box = full
         if hwnd and not every:
             box = clip(H.bounds(hwnd))
@@ -558,61 +570,32 @@ class Eyes:
             elif u.GetForegroundWindow()!=hwnd:
                 return self.behind(hwnd,box),box[0],box[1]
         self.hide(True)
-        return ImageGrab.grab(bbox=box,all_screens=True).convert("RGB"),box[0],box[1]
+        return H.grab(box),box[0],box[1]
 
-    @staticmethod
-    def behind(hwnd,box):
-        """Picture a window that other windows cover, so the user can keep working on top."""
-        r = w.RECT()
-        u.GetWindowRect(w.HWND(hwnd),c.byref(r))
-        width,height = r.right-r.left,r.bottom-r.top
-        g = c.WinDLL("gdi32")       # Private copy, so these return types stay out of other modules.
-        g.CreateCompatibleDC.restype = g.CreateDIBSection.restype = c.c_void_p
-        dc = g.CreateCompatibleDC(None)
-        header = (c.c_int*10)(40,width,-height,0x200001,0,0,0,0,0,0)
-        bits = c.c_void_p()
-        bmp = g.CreateDIBSection(c.c_void_p(dc),c.byref(header),0,c.byref(bits),None,0)
-        try:
-            g.SelectObject.restype = c.c_void_p
-            old = g.SelectObject(c.c_void_p(dc),c.c_void_p(bmp))
-            u.PrintWindow(w.HWND(hwnd),c.c_void_p(dc),2)
-            image = Image.frombuffer("RGB",(width,height),c.string_at(bits,width*height*4),"raw","BGRX",0,1)
-            g.SelectObject(c.c_void_p(dc),c.c_void_p(old))
-        finally:
-            g.DeleteObject(c.c_void_p(bmp))
-            g.DeleteDC(c.c_void_p(dc))
-        return image.crop((box[0]-r.left,box[1]-r.top,box[2]-r.left,box[3]-r.top))
+    behind = staticmethod(H.behind)
 
     def popups(self,hwnd):
         """Open menus and dialogs that belong to the same app."""
-        found = []
-        pid = H.owner(hwnd) if hwnd else 0
-        @c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
-        def visit(h,_):
-            if h==hwnd:
-                return False
-            if (u.IsWindowVisible(h) and not H.cloaked(h) and (H.kind(h)=="#32768"
-                    or H.owner(h)==pid and (u.GetWindow(h,4) or not H.title(h)))
-                    and H.kind(h) not in H.SHELL):
-                a,b,r,d = H.bounds(h)
-                if r-a>8 and d-b>8:
-                    found.append(h)
-            return True
-        u.EnumWindows(visit,0)
-        return found[:4]
+        return H.popups(hwnd)
 
     def calm(self,hwnd,pause,limit=1.3):
         """Wait until the window stops changing, so nothing waits longer than the app needs."""
-        until,last = time.monotonic()+limit,None
+        until,last,moved = time.monotonic()+limit,None,[]
         while time.monotonic()<until:
-            box = clip(H.bounds(hwnd)) if hwnd and u.IsWindow(hwnd) else (0,0,u.GetSystemMetrics(0),u.GetSystemMetrics(1))
+            box = clip(H.bounds(hwnd)) if hwnd and u.IsWindow(hwnd) else (0,0,*system.screen())
             if box[2]-box[0]<40 or box[3]-box[1]<40:
                 return
-            now = ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((96,64),Image.Resampling.BOX)
+            now = H.grab(box).convert("L").resize((96,64),Image.Resampling.BOX)
             if last:
                 # A blinking cursor or spinner is fine. A page still drawing is not.
-                changed = sum(ImageChops.difference(now,last).histogram()[7:])
+                apart = ImageChops.difference(now,last).point(lambda v:255 if v>6 else 0)
+                changed = apart.histogram()[255]
                 if changed<60:
+                    return
+                # Shops have moving adverts that never stop. The same small part moving four times over is one of those, and the rest is ready.
+                a,b,r,d = apart.getbbox()
+                moved = [*moved,(a,b,r,d)][-4:]
+                if len(moved)==4 and (max(m[2] for m in moved)-min(m[0] for m in moved))*(max(m[3] for m in moved)-min(m[1] for m in moved))<96*64*.4:
                     return
             last = now
             pause(.055)
@@ -633,7 +616,7 @@ class Eyes:
         start = u.GetForegroundWindow()
         if start and H.kind(start) in ("windows.ui.core.corewindow","xamlexplorerhostislandwindow"):
             parts.insert(0,("Start menu, search or system panel",start))
-        tray = u.FindWindowW("Shell_TrayWnd",None) if every or tray_too or not hwnd else None
+        tray = H.taskbar() if every or tray_too or not hwnd else None
         if tray:
             parts.append(("Taskbar",tray))
         text = []
@@ -677,6 +660,47 @@ class Eyes:
             (round(image.width/view.scale),round(image.height/view.scale)),Image.Resampling.BILINEAR,reducing_gap=1.5)
 
 
+class Reel:
+    """Turns the wheel over a page whose browser offers no scroll bar, such as Chrome on a Mac. The end is where nothing moves any more."""
+    @classmethod
+    def on(cls,hands,uia,window):
+        page = uia.page(window)
+        return page and cls(hands,uia,window,page.box)
+
+    def __init__(self,hands,uia,window,box):
+        self.hands,self.uia,self.window,self.place = hands,uia,window,0.
+        a,b,r,d = box
+        self.x,self.y,self.step = (a+r)//2,(b+d)//2,max(1,int(.75*(d-b)/120))
+
+    def look(self):
+        return [(e.name,e.box,e.off) for e in self.uia.tree(self.window,2500,whole=True)]
+
+    def turn(self,amount):
+        """True when the page moved."""
+        was = self.look()
+        self.hands.wheel(self.x,self.y,amount)
+        until = time.monotonic()+.7
+        while time.monotonic()<until:
+            self.hands.pause(.08)
+            if self.look()!=was:
+                return True
+        return False
+
+    def down(self):
+        self.hands.wheel(self.x,self.y,1)
+
+    def to(self,_):
+        """Back to the top."""
+        for _ in range(12):
+            if not self.turn(-30):
+                break
+        self.place = 0.
+
+    def next(self):
+        """Most of a screenful down."""
+        self.place = min(99.,self.place+.01) if self.turn(self.step) else 100.
+
+
 class Agent:
     """One running request. All seeing and acting happens on its own thread."""
     quiet = True
@@ -688,6 +712,7 @@ class Agent:
         self.trail = []                 # what it has been doing, newest last
         self.replied = False
         self.words = ""
+        self.refused = set()        # offers it said no to, each only once
         self.sent = 0               # letters put into addresses the AI made up
         self.unread = ""
         self.hearing = self.waiting = False
@@ -716,6 +741,7 @@ class Agent:
         self.waited = 0.                # seconds spent only waiting
         self.idle = self.ticks = 0      # waits in a row
         self.idled = False              # this reply did nothing but wait
+        self.crew,self.met = {},{}      # AIs that have a job now, and all that had one in this request
         self.home = None                # the window being waited on, whatever the user does meanwhile
         self.stretch = 0.
         self.had = {}
@@ -935,6 +961,8 @@ class Agent:
         liked = habits.way(place.name)
         if liked:
             return liked
+        if place.name in crew.AIS and crew.desktop(self.app.apps,place.name):
+            return "app"
         names = H.plain(app[0])
         if any(H.plain(H.title(h)).endswith(names) and h not in dict(H.browsers()) for h in H.windows()):
             return "app"
@@ -955,9 +983,23 @@ class Agent:
                 return h,next((t for t in hits if "selected" in t.state),hits[0])
         return None
 
+    def at_site(self,place):
+        """The page in front is on that site already. Its title need not say so: a class in Classroom is only called 'English'."""
+        if place.new or not place.site or not self.window or u.GetForegroundWindow()!=self.window or dict(H.browsers(place.browser)).get(self.window) is None:
+            return False
+        try:
+            page = self.eyes.uia.page(self.window)
+        except OSError:
+            return False
+        host = lambda x: re.sub(r"^www\.","",(urllib.parse.urlsplit(str(x or "")).hostname or "").lower())
+        return bool(host(place.url)) and host(getattr(page,"value","") or "")==host(place.url)
+
     def goto(self,place):
         """A website, the way a person would go there: the tab that is open already, or else a new one in the browser in use."""
         self.show("Opening "+place.name[:26])
+        if self.at_site(place):
+            self.stale = True
+            return f"{place.name} is already open in front, at “{H.title(self.window)[:80]}”. Carry on from there"
         found = None if place.new or not place.site else self.tab_of(place.site,place.browser)
         if found:
             h,t = found
@@ -990,6 +1032,7 @@ class Agent:
                     raise
                 self.hands.pause(.3)
                 self.follow()
+        self.brush_off(words)
         self.wants = False
         self.check()
         parts = []
@@ -999,8 +1042,9 @@ class Agent:
             parts = [{"type":"image_url","image_url":{
                 "url":"data:image/jpeg;base64,"+base64.b64encode(out.getvalue()).decode("ascii")}}]
         names = self.titles()
+        helpers = knowhow.brief(words)+crew.brief(self.app.apps,words)
         kept,ways = notes.load()["about"],habits.brief()
-        content = ((f"What this user usually does (only a hint): {ways}\n\n" if ways else "")+("The user asked you to keep in mind:\n"+"\n".join("- "+x for x in kept)+"\n\n" if kept else "")+self.memory+self.before+time.strftime("Now: %A %d %B %Y, %H:%M\n")+f"Request: {words}{' … (more words may follow. Start what you can now)' if hearing else ''}\n\n"
+        content = ((f"What this user usually does (only a hint): {ways}\n\n" if ways else "")+("The user asked you to keep in mind:\n"+"\n".join("- "+x for x in kept)+"\n\n" if kept else "")+helpers+self.memory+self.before+time.strftime("Now: %A %d %B %Y, %H:%M\n")+f"Request: {words}{' … (more words may follow. Start what you can now)' if hearing else ''}\n\n"
                    f"Steps you have taken:\n"+("\n".join(self.steps[-24:]) or "nothing yet")+
                    ("\n\nWhat you have said to the user in this request (they heard it, never say it again): "+" ".join(self.said)[-1200:] if self.said else "")+
                    (f"\n\nThe user cut you off while you were talking. They did not hear: {self.cut[:400]}" if self.cut else "")+
@@ -1108,6 +1152,28 @@ class Agent:
             # A plan that only spoke is finished. One that acted deserves a second look.
             return "done" if len(self.steps)==before[0] and len(self.said)>before[1] else "more"
         return self.outcome
+
+    def brush_off(self,words):
+        """Say no to warranties, trials and cookies the moment they come up. That needs no thinking, so no AI is asked and no time is lost."""
+        if not self.steps or self.level=="every" or self.view.image and not self.view.items:
+            return
+        for _ in range(3):
+            found = knowhow.refusal(self.view.items,words,self.refused)
+            if not found or self.unread.strip():
+                return
+            i,e,why = found
+            self.refused.add((" ".join(e.name.split()).lower(),why))
+            before = len(self.steps)
+            self.perform({"do":"click","id":i,"name":e.name})
+            if len(self.steps)==before or self.steps[-1].startswith("FAILED"):
+                return
+            self.steps[-1] = f"Said “{e.name[:40]}” to an offer nobody asked for ({why})"
+            self.eyes.calm(self.window,self.hands.pause,.7)
+            try:
+                self.view = self.eyes.look(self.window,False,self.wants or bool(VISUAL.search(words)),bool(TRAY.search(words)))
+            except OSError:
+                return
+            self.stale = False
 
     def titles(self):
         return [H.title(h)[:80] for h in H.windows()[:14] if not notes.private(H.title(h))]
@@ -1247,7 +1313,7 @@ class Agent:
         then = self.view.image.crop([round(v) for v in (step["x"]-n,step["y"]-n,step["x"]+n,step["y"]+n)])
         if self.window and u.GetForegroundWindow()!=self.window:
             return False
-        now = ImageGrab.grab(bbox=[round(v) for v in (x-n*k,y-n*k,x+n*k,y+n*k)],all_screens=True)
+        now = H.grab([round(v) for v in (x-n*k,y-n*k,x+n*k,y+n*k)])
         small = (14,14)
         change = ImageChops.difference(then.convert("L").resize(small),now.convert("L").resize(small)).histogram()
         return sum(change[24:])<20
@@ -1295,7 +1361,7 @@ class Agent:
             name = str(step.get("name") or "")
         name = " ".join(name.split())[:70]
         there = f" in {name}" if name else ""
-        what = {"open":f"Open {step.get('app') or name}","url":f"Open {step.get('url')}","search":f"Search the web for “{text[:120]}”",
+        what = {"ai":f"Give {step.get('name')} this job: “{text[:260]}”","open":f"Open {step.get('app') or name}","url":f"Open {step.get('url')}","search":f"Search the web for “{text[:120]}”",
                 "setting":f"Open the {step.get('page')} settings","file":f"Open {str(step.get('path') or '').rsplit(chr(92),1)[-1]}","undo":"Put back the files moved last",
                 "click":f"Click “{name}”" if name else "Click a spot on the page","type":f"Type “{text[:220]}{'…' if len(text)>220 else ''}”{there}"+(" and press Enter" if step.get("enter") else ""),
                 "key":f"Press {step.get('keys') or step.get('key')}","set":f"Set {name} to {step.get('value')}","drag":"Drag something on the page",
@@ -1362,9 +1428,32 @@ class Agent:
                 place.web,place.browser = True,sense.BROWSERS.get(how[1].lower(),"")
             if not place.site:
                 self.outward(place.url)         # The AI wrote this address, so it is checked like any other.
+            if str(step.get("account") or "").strip() and knowhow.vouched(self.words):
+                return self.as_person(place,str(step["account"]).strip()[:120])
             return self.enter(place)
         self.open(name,None)
         return f"Opened {name}"
+
+    def as_person(self,place,who):
+        """A website as somebody the user named: in the browser profile of that account, or by way of Google's own list of accounts."""
+        open_now = [os.path.basename(p).lower() for _,p in H.browsers()]
+        order = [place.browser] if place.browser else list(dict.fromkeys([x for x in open_now if x in knowhow.ROOTS["win32"]]+["chrome.exe","msedge.exe","brave.exe"]))
+        for browser in order:
+            found = knowhow.person(who,browser)
+            if isinstance(found,list):
+                raise ValueError("More than one browser profile fits: "+", ".join(p[1][:30] for p in found)+". Ask the user which one")
+            path = found and (next((p for _,p in H.browsers(browser)),"") or H.installed(browser))
+            if path:
+                self.show("Opening "+place.name[:26])
+                self.web(place.url,"",browser,wait=True,person=found[0],path=path)
+                return f"Opened {place.name} in the browser profile “{found[1][:40]}”, which belongs to {who}"
+        if not knowhow.googles(place.url):
+            raise ValueError(f"No browser profile belongs to {who}. Open the site normally and switch account there")
+        self.show("Opening "+place.name[:26])
+        self.web(knowhow.chooser(place.url,who),"",place.browser,wait=True)
+        self.outcome = "more"
+        return (f"Opened Google's list of accounts, which leads on to {place.name}. Click the one that belongs to {who}. If it is not in the list or wants a password, only the user can sign in: "
+                "click “Use another account”, tell them with say to sign in, then wait with for set to "+f"“{place.name}”, and carry on")
 
     def open(self,name,app):
         self.show(f"Opening {name}")
@@ -1391,11 +1480,12 @@ class Agent:
             raise ValueError(f"No app or window called {name!r}. Try the Start menu or the web")
         known = set(open_now)
         self.app.apps.launch(app)
-        self.settle(known,6)
+        if not self.settle(known,6):
+            self.outcome = "more"       # Still starting. What was meant for it must not land in the window that is in front now.
 
     def settle(self,known,limit):
         """Wait for a new window, or for the front window to change, then for it to draw."""
-        was,until = self.window,time.monotonic()+limit
+        was,until = H.front_window() or self.window,time.monotonic()+limit
         while time.monotonic()<until:
             self.hands.pause(.05)
             new = [h for h in H.windows() if h not in known]
@@ -1406,8 +1496,11 @@ class Agent:
             if front and front!=was:
                 self.window = front
                 break
+        else:
+            new = None
         self.stale = True
         self.hands.pause(.12)
+        return new is not None
 
     def do_url(self,step):
         url = str(step.get("url") or "").strip()
@@ -1428,11 +1521,14 @@ class Agent:
         self.show("Searching")
         return self.web(sense.google(text),f"Searched the web for {text[:120]!r}")
 
-    def web(self,url,done,browser="",wait=True):
+    def web(self,url,done,browser="",wait=True,person="",path=""):
         """A new tab, in the browser the user is in. Otherwise in the one they named, or the one Windows is set to."""
         titles = {h:H.title(h) for h in H.windows()}
         mine = H.browsers(browser)
-        browse(url,mine[0][1] if mine else H.installed(browser) if browser else "")
+        if person:
+            browse(url,path,person=person)
+        else:
+            browse(url,mine[0][1] if mine else H.installed(browser) if browser else "")
         until = time.monotonic()+(7 if wait or not mine else 2.5)
         while time.monotonic()<until:
             self.hands.pause(.06)
@@ -1458,7 +1554,23 @@ class Agent:
                 return
             self.hands.pause(.08)
 
+    def whose(self,label):
+        """On a page for signing in, an account is only picked when the user named it, or asked to sign in and has just one."""
+        if not knowhow.MAIL.search(label):
+            return
+        fits = {e.name for e in (self.view.items if self.view else []) if knowhow.meant(e.name or "",self.words)}
+        if knowhow.meant(label,self.words) and len(fits)<2:
+            return
+        page = self.eyes.uia.page(self.window) if self.window else None
+        if not knowhow.doorway(str(getattr(page,"value","") or ""),H.title(self.window) if self.window else ""):
+            return
+        listed = {m[0].lower() for e in (self.view.items if self.view else []) for m in [knowhow.MAIL.search(e.name or "")] if m}
+        if len(listed)<2 and re.search(r"\b(?:sign|log)(?:ging|ing)? ?(?:me )?in\b",self.words,re.I):
+            return
+        raise ValueError("The user did not say which account to use. Do not pick one. Ask them with say, and name the ones in the list")
+
     def guard(self,label):
+        self.whose(label)
         group = blocked(label,self.words)
         if group:
             raise ValueError(f"“{label}” would {group} something the user did not ask for. Do not press it")
@@ -1771,7 +1883,7 @@ class Agent:
             raise ValueError("Give the words to look for in has, or press ctrl+a to select everything")
         self.show("Going through the list")
         uia = self.eyes.uia
-        roll = uia.scroller(self.window)
+        roll = uia.scroller(self.window) or Reel.on(self.hands,uia,self.window)
         if roll:
             roll.to(0)
             self.hands.pause(.12)
@@ -2168,6 +2280,7 @@ class Agent:
         known.add(alike(address))
         self.show("Reading "+site[:28])
         roll = uia.scroller(h)
+        reel = None if roll else Reel.on(self.hands,uia,h)
         a,b,r,d = H.bounds(h)
         for i in range(1,25):           # Smoothly, the way an eye runs down a page.
             if not mine():
@@ -2177,6 +2290,8 @@ class Agent:
                     roll.to(min(100,80*(1-(1-i/24)**2)))
                 except OSError:
                     roll = None
+            elif reel and i%6==0 and self.hands.quiet()>350:      # Never while the user is busy with the mouse.
+                reel.down()
             if i%8==1:
                 x,y = a+(r-a)*(.34 if i%16==1 else .6),b+(d-b)*(.35+.016*i)
                 self.app.post(lambda x=x,y=y:self.app.overlay.glide(x,y))
@@ -2274,7 +2389,7 @@ class Agent:
                 self.notes = [n for n in self.notes if not n.startswith("### Everything in the command window")]
                 self.notes.append(f"### Everything in the command window “{H.title(self.window)[:100]}”, newest last\n{'(the oldest part is left out)' if len(text)>28000 else ''}\n{text[-28000:]}")
                 return f"Read everything in the command window, {text.count(chr(10))+1} lines, also what has scrolled away. No need to scroll"
-        text = self.whole(limit=4)
+        text = self.paper() or self.whole(limit=4)
         if not text:
             items = self.eyes.uia.tree(self.window,2500,whole=True)
             text = "\n".join(dict.fromkeys(" ".join(e.name.split()) for e in items if e.name))
@@ -2284,6 +2399,34 @@ class Agent:
             return "This window has little text of its own, so here is a picture. Scroll and look with a picture for the rest"
         self.notes.append(f"### Text of “{H.title(self.window)[:100]}”\n{text[:16000]}")
         return f"Read the page, {len(text)} letters"+(". Only the first 16000 are given" if len(text)>16000 else "")
+
+    def paper(self):
+        """A Google document, sheet or presentation, read whole: opened for a moment as a normal page in a tab of its own, which is closed again."""
+        uia,h = self.eyes.uia,self.window
+        try:
+            page = uia.page(h)
+            address = str(page.value or "") if page else ""
+            url = knowhow.readable(address)
+            path = url and next((p for x,p in H.browsers() if x==h),"")
+            if not path or notes.private(H.title(h)):
+                return None
+            before = uia.tabs(h)
+            browse(url,path)
+            until,text = time.monotonic()+7,None
+            while time.monotonic()<until:
+                self.hands.pause(.15)
+                page = uia.page(h)
+                if page and str(page.value or "").split("?")[0].rstrip("/").endswith(url.rsplit("/",1)[1]):
+                    text = self.whole(limit=5)
+                    break
+            # Closed only when it is surely the tab that was opened here.
+            new = [t for t in uia.tabs(h) if not any(uia.one(t,o) for o in before)]
+            if len(new)==1 and before:
+                self.cross(new[0])
+                self.hands.pause(.2)
+            return text
+        except OSError:
+            return None
 
     def outward(self,url):
         """A page can ask for private words to be packed into an address. Long addresses must come from somewhere."""
@@ -2321,7 +2464,7 @@ class Agent:
         if not path:
             raise ValueError("Use find first, then copy the path exactly")
         how = step.get("how") or "open"
-        name = path.replace("/","\\").rsplit("\\",1)[-1]
+        name = os.path.basename(path)
         if how=="read":
             self.show("Reading "+name[:20])
             self.notes.append(f"### Text of {name}\n{files.read(path)}")
@@ -2354,7 +2497,7 @@ class Agent:
         has,kinds,older = many(step.get("has")),many(step.get("kinds")),max(0,float(step.get("older") or 0))
         found = files.pick(place,has,kinds,older,bool(step.get("deep")))
         if names:
-            found = [f for f in found if f[0].rsplit("\\",1)[-1].lower() in names]
+            found = [f for f in found if os.path.basename(f[0]).lower() in names]
         if then=="list":
             for path,_,_ in found:
                 self.files[path.lower()] = path
@@ -2435,7 +2578,7 @@ class Agent:
         page = step.get("page")
         self.show("Opening settings")
         known = set(H.windows())
-        if c.windll.shell32.ShellExecuteW(None,"open",pc.setting(page),None,None,1)<=32:
+        if not system.start(pc.setting(page)):
             raise RuntimeError("Windows Settings did not open")
         self.settle(known,4)
         if not re.match(r"\W*(?:please |can you |could you |zenglide,? )*(?:open|show|go to|take me to|bring up)\b(?!.*\b(?:and|then)\b)",self.words,re.I):
@@ -2454,7 +2597,7 @@ class Agent:
             return self.short("No open window fits that")
         self.show(f"{'Closing' if then=='close' else 'Minimizing'} {len(hit)} windows")
         for h in hit:
-            u.PostMessageW(w.HWND(h),0x112,0xF060 if then=="close" else 0xF020,0)
+            (H.shut if then=="close" else H.minimize)(h)
         until = time.monotonic()+2
         while then=="close" and time.monotonic()<until and any(u.IsWindow(h) and u.IsWindowVisible(h) for h in hit):
             self.hands.pause(.05)
@@ -2472,12 +2615,30 @@ class Agent:
         self.app.post(lambda:self.app.clip(text))
         return f"Copied {text[:60]!r} to the clipboard"
 
+    def do_ai(self,step):
+        if self.hearing:
+            # A job given before the user has finished describing it would have to be given again.
+            self.held = self.held or time.monotonic()
+            if time.monotonic()-self.held<7:
+                self.outcome = "listen"
+                return None
+        if self.desk.jobs:
+            self.outcome = "more"           # What was looked up belongs in it.
+            return None
+        return crew.send(self,step.get("name") or step.get("app"),step.get("text"),step.get("where") or "",bool(step.get("more")))
+
+    def do_answers(self,step):
+        return crew.collect(self,step.get("minutes") or 0)
+
+    def do_note(self,step):
+        self.show("Writing it down")
+        file = crew.keep(step.get("title") or step.get("name"),step.get("text"))
+        return f"Wrote it into the note “{file.stem}” in Documents, Zenglide notes"
+
     def do_remind(self,step):
-        minutes,text = float(step.get("minutes") or 0),str(step.get("text") or "Reminder")[:300]
-        if not .05<=minutes<=1440:
-            raise ValueError("A reminder can be up to 24 hours away")
-        self.app.post(lambda:self.app.remind(minutes,text))
-        return f"Reminder set for {minutes:g} minutes from now: {text!r}. It works while Zenglide stays open"
+        at,text = alarms.when(step),str(step.get("text") or "Reminder")[:300]
+        self.app.post(lambda:self.app.remind((at-time.time())/60,text))
+        return f"Reminder set for {time.strftime('%A %d %B, %H:%M',time.localtime(at))}: {text!r}. If Zenglide is closed then, it comes when it is next opened"
 
     looked = 0
 
@@ -2674,7 +2835,7 @@ class Agent:
             if not asked and (inner or kind in CONSOLES
                               or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298)):
                 raise ValueError("That is a place for typing commands, and the user did not ask for one")
-            if text and (kind in FILES or kind in H.SHELL or kind=="#32770") and safe.command(text,self.words):
+            if text and (kind in FILES or kind in H.SHELL or kind in ("#32770","windows.ui.core.corewindow")) and safe.command(text,self.words):
                 raise ValueError("Entered there, that would start a program the user did not name")
 
     def careful(self,text,enter,box,asked=False):
@@ -2785,7 +2946,7 @@ class Agent:
         if box[2]-box[0]<40 or box[3]-box[1]<40:
             return None
         try:
-            return ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((192,128),Image.Resampling.BOX)
+            return H.grab(box).convert("L").resize((192,128),Image.Resampling.BOX)
         except OSError:
             return None
 
@@ -2842,7 +3003,7 @@ class Agent:
             if box[2]-box[0]<40 or box[3]-box[1]<40:
                 continue
             try:
-                now = ImageGrab.grab(bbox=box,all_screens=True).convert("L").resize((96,64),Image.Resampling.BOX)
+                now = H.grab(box).convert("L").resize((96,64),Image.Resampling.BOX)
             except OSError:
                 continue
             if last is None or sum(ImageChops.difference(now,last).histogram()[7:])>=60:
@@ -2861,7 +3022,7 @@ class Agent:
         self.ticks += 1
         first = seen = None
         hits,sizes,why = 0,{},"Not ready yet as far as the words show. Look, and wait again if it is still being made"
-        c.windll.kernel32.SetThreadExecutionState(0x80000001)       # A sleeping PC finishes nothing.
+        system.awake(True)
         try:
             while True:
                 spent = time.monotonic()-began
@@ -2913,7 +3074,7 @@ class Agent:
                     break
                 self.hands.pause(min(6,max(.7 if spent<20 else 1.5,quick*6)))
         finally:
-            c.windll.kernel32.SetThreadExecutionState(0x80000000)
+            system.awake(False)
             spent = time.monotonic()-began
             self.waited += spent
         # One line for the whole wait, however many times it was looked at.
@@ -2944,8 +3105,8 @@ class Agent:
     def do_mark(self,step):
         x,y = self.view.spot(step)
         x2,y2 = self.view.spot(step,"x2","y2")
-        shape = step.get("shape")
-        if not all(0<=a<=u.GetSystemMetrics(0) and 0<=b<=u.GetSystemMetrics(1) for a,b in ((x,y),(x2,y2))):
+        shape,(wide,high) = step.get("shape"),system.screen()
+        if not all(0<=a<=wide and 0<=b<=high for a,b in ((x,y),(x2,y2))):
             raise ValueError("Marks only show on the main display. Use point instead")
         place = dict(x=x,y=y,x2=x2,y2=y2) if shape=="arrow" else dict(x=min(x,x2),y=min(y,y2),w=abs(x2-x),h=abs(y2-y))
         self.app.post(lambda:self.app.overlay.draw(shape,**place))

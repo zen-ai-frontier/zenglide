@@ -269,7 +269,7 @@ class Habits(Kept):
         import tkinter as tk
         import desktop
         import memory
-        desktop.aware()
+        desktop.system.aware()
         root = tk.Tk()
         self.addCleanup(root.destroy)
         app = Mock(root=root,kept=None)

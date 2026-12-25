@@ -3,6 +3,7 @@ import pretend  # noqa: F401  before anything that looks for the user's folder
 import http.server
 import json
 from pathlib import Path
+import os
 import sys
 import tempfile
 import threading
@@ -349,6 +350,7 @@ class Asking(Kept):
             a.perform({"do":"key","keys":"ctrl+v"})
             a.hands.keys.assert_not_called()
 
+    @unittest.skipIf(sys.platform=="darwin","Command and Control mean something else there")
     def test_keys_are_read_the_way_they_are_pressed(self):
         for keys in ("alt+enter+tab","m+ctrl","enter+enter","alt+v+tab","tab+enter"):
             with self.assertRaises(ValueError,msg=keys):
@@ -396,7 +398,7 @@ class Asking(Kept):
             self.assertEqual((q.heard(text),q.reply),(taken,reply),text)
 
     def test_the_rules_fit_the_setting(self):
-        self.assertEqual(A.rules("never"),A.RULES)
+        self.assertEqual(A.rules("never"),A.RULES+A.system.MODEL_RULES)
         for level in ("matters","every"):
             self.assertNotIn("never ask for approval",A.rules(level))
             self.assertIn("The user chose",A.rules(level))
@@ -485,7 +487,7 @@ class Refusing(Kept):
 class Settings(Kept):
     def setUp(self):
         super().setUp()
-        desktop.aware()
+        desktop.system.aware()
         self.root = tk.Tk()
         self.app = desktop.Desktop(self.root)
         self.addCleanup(self.app.close)
@@ -578,25 +580,29 @@ class Shortcuts(unittest.TestCase):
     def test_names(self):
         for text in ("ctrl+shift+space","ctrl+alt+k","alt+win+f9","ctrl+alt+pagedown"):
             mods,vk = S.chord(text)
-            self.assertEqual(S.spelled(vk,{m for m,bit in S.MODS if mods&bit}),text)
+            if os.name=="nt":
+                self.assertEqual(S.spelled(vk,{m for m,bit in S.MODS if mods&bit}),text)
+            else:
+                self.assertEqual("+".join([m for m in S.MODS if m in mods]+[vk]),text)
         for bad in ("","k","shift+k","ctrl+","ctrl+foo","meta+k","f5"):
             self.assertIsNone(S.chord(bad),bad)
-        self.assertIsNone(S.spelled(65,{"shift"}))
-        self.assertEqual(S.pretty("ctrl+shift+space"),"Ctrl+Shift+Space")
+        self.assertIsNone(S.spelled(65,{"shift"},"a"))
+        self.assertEqual(S.pretty("ctrl+shift+space"),"Control+Shift+Space" if sys.platform=="darwin" else "Ctrl+Shift+Space")
 
     def test_changing_it_while_running(self):
-        calls = []
-        with patch.object(S,"KEYS",{1:(0x4006,0x20,"talk")}):
-            s = S.Summon(calls.append,None,"ctrl+alt+shift+f21")
+        calls,keys = [],["ctrl+alt+shift+"+k for k in (("f21","f22","f23") if os.name=="nt" else ("f7","f8","f9"))]
+        with patch("hotkey.KEYS",{1:(0x4006,0x20,"talk") if os.name=="nt" else ("ctrl+shift+space","talk")}):
+            s = S.Summon(calls.append,None,keys[0])
             time.sleep(.2)
-            other = S.Summon(calls.append,None,"ctrl+alt+shift+f22")
+            other = S.Summon(calls.append,None,keys[1])
             time.sleep(.2)
-            self.assertFalse(s.use("ctrl+alt+shift+f22"),"it belongs to another app")
-            self.assertEqual(s.talk,"ctrl+alt+shift+f21")
-            self.assertTrue(s.use("ctrl+alt+shift+f23"))
-            self.assertTrue(other.use("ctrl+alt+shift+f21"),"the old one was let go")
+            self.assertFalse(s.use(keys[1]),"it belongs to another app")
+            self.assertEqual(s.talk,keys[0])
+            self.assertTrue(s.use(keys[2]))
+            self.assertTrue(other.use(keys[0]),"the old one was let go")
             s.close(),other.close()
-            s.keys.join(1),other.keys.join(1)
+            if os.name=="nt":
+                s.keys.join(1),other.keys.join(1)
         self.assertEqual(calls,[])
 
 

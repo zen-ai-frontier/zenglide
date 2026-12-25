@@ -3,7 +3,7 @@ import pretend  # noqa: F401  before anything that looks for the user's folder
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
 sys.path.insert(0,str(Path(__file__).resolve().parent/"dist/Zenglide.pyzw"))
 import agent as A
 import desktop as D
@@ -13,14 +13,26 @@ import voice as V
 
 class Words(unittest.TestCase):
     def test_a_first_word_that_fits(self):
-        for text,kind in (("Open Gmail for me","do"),("What's the weather tomorrow","search"),("What does this error mean","see"),("Why is the sky blue?","think"),("My name is Sam and I'm working on a rocket game","told"),("I want you to open Gmail","do"),("I'd like a new tab","do")):
+        for text,kind in (("Open Gmail for me","do"),("What's the weather tomorrow","search"),("What does this error mean","see"),("Why is the sky blue?","think"),("I want you to open Gmail","do"),("I'd like a new tab","do"),
+                          ("Good morning, open my email","do"),("Hey Zen, close the tabs","do"),("Can you open Spotify?","do")):
             self.assertIn(M.nod(text),M.ENGLISH[kind],text)
-        for text in ("Thanks!","Hello","thank you so much","good night","okay","Stop"):
-            self.assertEqual(M.nod(text),"",text)
-        self.assertNotEqual(M.nod("open my mail",turn=0),M.nod("open my mail",turn=1))
+        self.assertNotEqual(M.nod("open my mail"),M.nod("open my mail",before=M.nod("open my mail")))
         self.assertEqual(M.nod("abre mi correo","es"),"Vale.")
         for language in M.OTHER:
             self.assertTrue(M.stock(language))
+
+    def test_a_greeting_gets_no_filler(self):
+        """'Good morning, how are you?' answered with 'On it' is no way to talk."""
+        for text in ("Thanks!","Hello","thank you so much","good night","okay","Stop","Good morning, how are you?","good morning how are you","Good morning Zen","how's it going?","How have you been?","are you there?",
+                     "what are you doing?","do you like music?","who are you?","can you hear me?","did you miss me?","nice to meet you","Merry Christmas!","My day was awful","I'm so tired today","I love you","that was funny",
+                     "My name is Sam and I'm working on a rocket game"):
+            self.assertEqual(M.nod(text),"",text)
+        for text,language in (("Buenos días","es"),("Buenos días, ¿cómo estás?","es"),("Guten Morgen","de"),("Bonjour, comment ça va ?","fr"),("صباح الخير","ar"),("早上好","zh"),("おはようございます","ja")):
+            self.assertEqual(M.nod(text,language),"",text)
+
+    def test_a_question_waits_longer_than_a_job(self):
+        self.assertLess(M.patience("open my mail"),1)
+        self.assertGreater(M.patience("why is the sky blue?"),1)
 
     def test_not_while_they_are_in_the_middle(self):
         for text in ("Open Gmail and","Write to","So um","open Notepad,","tell him that"):
@@ -53,6 +65,51 @@ class Words(unittest.TestCase):
         for text in ("go on","Carry on.","okay continue","sorry, go ahead","you were saying"):
             self.assertTrue(M.GO_ON.fullmatch(text),text)
         self.assertFalse(M.GO_ON.fullmatch("continue the essay"))
+
+
+class Turns(unittest.TestCase):
+    """It never talks over the user."""
+    def setUp(self):
+        self.app = D.Desktop.__new__(D.Desktop)
+        self.app.later,self.app.voice = [],Mock(recorder=True,talking=True,last=0.)
+        p = patch.object(D.aloud,"grow")
+        self.grow = p.start()
+        self.addCleanup(p.stop)
+
+    def test_it_waits_and_says_it_in_one_go(self):
+        a = self.app
+        a.polite("Opening Gmail now.",True,0,(1,1))
+        two = "Opening Gmail now. The tabs are closed."
+        a.polite(two,True,19,(1,2))
+        three = two+" Your PDFs are in Invoices."
+        a.polite(three[:-5],False,len(two)+1,(1,3))
+        a.polite(three,True,len(two)+1,(1,3))
+        a.catch_up()
+        self.grow.assert_not_called()
+        a.voice.talking = False
+        a.catch_up()
+        self.grow.assert_called_once_with(three,True,19,(1,3))
+        a.catch_up()
+        self.assertEqual(self.grow.call_count,1)
+
+    def test_at_once_when_nobody_is_speaking(self):
+        self.app.voice.talking = False
+        self.app.polite("Done here.",True,0,(1,1))
+        self.grow.assert_called_once()
+        self.app.voice.talking,self.app.voice.recorder = True,None
+        self.app.polite("And here.",True,0,(2,1))
+        self.assertEqual(self.grow.call_count,2)
+
+    def test_what_was_not_heard_goes_along(self):
+        self.app.polite("The tabs are closed.",True,0,(1,1))
+        self.assertEqual(self.app.missed(),"The tabs are closed.")
+        self.assertEqual(self.app.later,[])
+
+    def test_a_television_does_not_silence_it(self):
+        self.app.polite("The tabs are closed.",True,0,(1,1))
+        self.app.since_later -= 10
+        self.app.catch_up()
+        self.grow.assert_called_once()
 
 
 class Hearing(unittest.TestCase):

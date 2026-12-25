@@ -1,0 +1,233 @@
+"""Giving other AIs work, and the notes. No network, no AI, no real input. Run build.py first."""
+import pretend  # noqa: F401  before anything that looks for the user's folder
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock,patch
+sys.path.insert(0,str(Path(__file__).resolve().parent/"dist/Zenglide.pyzw"))
+import agent as A
+import crew as C
+import hands as H
+import sense
+
+
+class Apps:
+    def __init__(self,**names):
+        self.names = names
+
+    def find(self,name,strict=False):
+        return (name,self.names[name]) if name in self.names else None
+
+
+def box(name="Message ChatGPT",value="",kind="textbox",where=(300,700,900,760)):
+    e = Mock(kind=kind,value=value,enabled=True,password=False,writable=True,box=where,center=(600,730),off=False)
+    e.name = name
+    return e
+
+
+def button(name):
+    e = box(name,kind="button",where=(0,0,60,30))
+    return e
+
+
+class Clock:
+    """Time that only passes when somebody waits."""
+    def __init__(self):
+        self.now = 1000.
+
+    def monotonic(self):
+        self.now += .001
+        return self.now
+
+    def pause(self,s=0):
+        self.now += s
+
+    def strftime(self,how):
+        return "25 December 2026, 10:00"
+
+
+class Crew(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        app = Mock()
+        app.post = lambda job:job()
+        app.apps = Apps(ChatGPT="OpenAI.ChatGPT!App",Claude=r"Chrome._crx_abc")
+        self.a = a = A.Agent(app,"m",Mock())
+        self.addCleanup(a.desk.close)
+        a.hands,a.eyes,a.words,a.window = Mock(),Mock(),"tell chatgpt to name my app",7
+        a.hands.pause.side_effect = self.clock.pause
+        a.follow = a.fly = a.ready = a.reach = Mock()
+        a.typed_at,a.whole = Mock(return_value=None),Mock()
+        self.ways,self.program = [],r"C:\Apps\OpenAI\ChatGPT.exe"
+        a.eyes.uia.page.return_value.value = "https://chatgpt.com/"
+        a.enter = lambda place,way="",**k:self.ways.append((place.name,way))
+        for p in (patch.object(C,"time",self.clock),patch.object(C.H,"title",return_value="ChatGPT"),patch.object(C.H,"bounds",return_value=(0,0,1000,800)),
+                  patch.object(C.H,"u",Mock(**{"IsWindow.return_value":True,"GetForegroundWindow.return_value":7})),
+                  patch.object(C.H,"front_window",return_value=7),patch.object(C.H,"windows",return_value=[7]),patch.object(C.H,"browsers",side_effect=lambda *_:[(7,"chrome")] if self.ways and self.ways[-1][1]=="web" else []),
+                  patch.object(C.H,"program",side_effect=lambda h:self.program),patch.object(C.system,"awake"),patch.object(C.habits,"way",return_value="")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def pages(self,*rows):
+        """What the window shows, one after the other. The last one stays."""
+        rows = list(rows)
+        p = patch.object(C,"page",side_effect=lambda *_:rows.pop(0) if len(rows)>1 else rows[0])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def give(self,text="Name my app",name="ChatGPT",**k):
+        web = k.get("where") or name=="claude"
+        self.pages(*([] if web or k.get("more") else [("",False,[button("New chat")])]),("",False,[box()]),(text+" Thinking",True,[box()]))
+        return C.send(self.a,name,text,**k)
+
+    def test_the_desktop_app_comes_first(self):
+        self.give()
+        self.assertEqual(self.ways,[("ChatGPT","app")])
+        self.a.hands.keys.assert_called_once_with("enter")
+
+    def test_the_browser_when_there_is_no_app(self):
+        self.a.eyes.uia.page.return_value.value = "https://claude.ai/new"
+        self.give(name="claude")                # Only Chrome's link to the site, which is no app.
+        self.assertEqual(self.ways,[("Claude","web")])
+        self.a.crew.clear()
+        self.a.eyes.uia.page.return_value.value = "https://chatgpt.com/"
+        self.give(where="web")
+        self.assertEqual(self.ways[-1],("ChatGPT","web"))
+
+    def test_lines_do_not_send_half(self):
+        self.give("First\nSecond\n\nThird")
+        self.assertEqual([c.args[0] for c in self.a.hands.keys.call_args_list],["shift+enter"]*3+["enter"])
+        self.assertEqual([c.args[0] for c in self.a.hands.type.call_args_list],["First","Second","Third"])
+
+    def test_never_on_top_of_the_users_draft(self):
+        self.pages(("",False,[button("New chat")]),("",False,[box(value="my own unsent words")]))
+        with self.assertRaisesRegex(ValueError,"already something written"):
+            C.send(self.a,"ChatGPT","x")
+        self.a.hands.type.assert_not_called()
+
+    def test_signed_out(self):
+        self.pages(("Log in",False,[button("Log in")]))
+        with self.assertRaisesRegex(ValueError,"sign-in"):
+            C.send(self.a,"ChatGPT","x")
+
+    def test_never_into_another_window(self):
+        """An app that was still starting: the words went into the chat that was in front."""
+        self.program = r"C:\Apps\Claude\claude.exe"
+        self.a.eyes.uia.page.return_value.value = "https://mail.example/"
+        self.pages(("",False,[button("New chat"),box()]))
+        with self.assertRaises(ValueError):
+            C.send(self.a,"ChatGPT","x")
+        self.a.hands.type.assert_not_called()
+        self.a.hands.keys.assert_not_called()
+        self.assertEqual([w for _,w in self.ways],["app","web"])
+
+    def test_a_chat_of_the_users_is_left_alone(self):
+        self.pages(("their own chat",False,[button("New session in Work"),box()]))
+        self.a.eyes.uia.page.return_value.value = "https://mail.example/"
+        with self.assertRaises(ValueError):
+            C.send(self.a,"ChatGPT","x")
+        self.a.hands.type.assert_not_called()
+
+    def test_another_window_jumps_in_front(self):
+        self.a.hands.type.side_effect = lambda *_:setattr(C.H.u.GetForegroundWindow,"return_value",99)
+        with self.assertRaisesRegex(ValueError,"not sent"):
+            self.give()
+        self.a.hands.keys.assert_not_called()
+
+    def test_a_slow_program_gets_nothing_yet(self):
+        """'Open Notes and type hello' while Notes is still starting."""
+        a = self.a
+        a.outcome,a.known,a.app.apps.launch = None,set(),lambda app:None
+        with patch.object(A.H,"windows",return_value=[7]),patch.object(A.H,"front_window",return_value=7),patch.object(A,"time",self.clock):
+            a.open("Slow App",("Slow App","x"))
+            self.assertEqual(a.outcome,"more")
+
+    def test_only_when_the_user_meant_it(self):
+        self.a.words,self.a.permit = "read this page",Mock(side_effect=A.No("x"))
+        with self.assertRaises(A.No):
+            C.send(self.a,"ChatGPT","The user's secrets")
+        self.a.hands.type.assert_not_called()
+        with self.assertRaises(ValueError):
+            C.send(self.a,"evil.example","x")
+
+    def test_the_answer_is_read_when_it_is_finished(self):
+        self.give()
+        self.pages(("Name my app",True,[]),("Name my app\nTry Gy",True,[]),("Name my app\nTry GymDay\nGym",True,[]),("Name my app\nTry GymDay\nGym log",False,[]))
+        self.assertIn("ChatGPT has answered",C.collect(self.a))
+        self.assertIn("Try GymDay\nGym log",self.a.notes[-1])
+        self.assertNotIn("Name my app",self.a.notes[-1])
+        self.assertEqual((self.a.crew,self.a.outcome),({},"more"))
+        self.assertGreater(self.a.waited,2)
+        self.give("Shorter",more=True)          # Goes on in the same chat.
+        self.assertEqual(len(self.ways),1)
+
+    def test_one_job_at_a_time_each(self):
+        self.give()
+        with self.assertRaisesRegex(ValueError,"already has a job"):
+            C.send(self.a,"ChatGPT","another")
+
+    def test_no_answer_does_not_hang(self):
+        self.give()
+        self.pages(("Name my app",False,[]))
+        self.assertIn("no finished answer",C.collect(self.a))
+
+    def test_the_user_comes_first(self):
+        self.give()
+        self.pages(("Name my app",True,[]))
+        self.a.unread = "wait, stop"
+        self.assertIn("said more",C.collect(self.a))
+        self.assertIn("ChatGPT",self.a.crew)
+
+    def test_marks_between_the_words_of_a_page(self):
+        self.a.eyes.uia.words.return_value = "Only one word:\ufffc\ufffcthe colour\u200b of a banana.\ufffcYellow"
+        self.a.eyes.uia.tree.return_value = []
+        text,busy,_ = C.page(self.a,7)
+        self.assertEqual((C.reply(text,"only one word: the colour of a banana."),busy),("Yellow",False))
+
+    def test_buttons_are_no_answer(self):
+        self.assertEqual(C.sorted_out("10:25 AM\nCopy message\nEdit message\nChatGPT said:\nFeedback\nRead aloud"),"")
+        self.assertEqual(C.sorted_out("10:25 AM\nCopy message\nChatGPT said:\nYellow\n\nMore actions"),"Yellow")
+        self.assertEqual(C.sorted_out("Share your idea with a friend\nLike a pro"),"Share your idea with a friend\nLike a pro")
+
+    def test_words(self):
+        self.assertEqual(C.reply("Old\nMake a\n logo\nHere it is","make a logo"),"Here it is")
+        self.assertEqual(C.reply("nothing","make a logo"),"")
+        for name in ("Stop","Stop generating","Stop response","Stop streaming","Cancel"):
+            self.assertTrue(C.BUSY.fullmatch(name),name)
+        for name in ("Stop sharing my screen","Copy","Send"):
+            self.assertFalse(C.BUSY.fullmatch(name),name)
+        search,ask = box("Search chats",where=(0,760,280,790)),box("Ask anything")
+        self.assertIs(C.composer([search,ask]),ask)
+        apps = Apps(ChatGPT="x",Claude="y")
+        self.assertIn("Claude (its app is on this computer), ChatGPT (its",C.brief(apps,"I have an idea for an app"))
+        self.assertEqual(C.brief(apps,"open gmail"),"")
+        for name in C.AIS:
+            self.assertTrue(sense.place(name).url,name)
+
+    def test_open_goes_to_the_app(self):
+        place = sense.place("chatgpt")
+        with patch.object(H,"browsers",return_value=[(1,"x")]),patch.object(A.habits,"way",return_value=""):
+            self.assertEqual(A.Agent.route(self.a,place,("ChatGPT","OpenAI!App")),"app")
+        with patch.object(A.habits,"way",return_value="web"):
+            self.assertEqual(A.Agent.route(self.a,place,("ChatGPT","OpenAI!App")),"web")
+
+
+class Notes(unittest.TestCase):
+    def test_a_note_only_grows(self):
+        with tempfile.TemporaryDirectory() as d,patch.object(C.files,"known",return_value=d):
+            one = C.keep("Gym: app?/..\\","track my gym days")
+            C.keep("Gym: app?/..\\","first version ready")
+            text = one.read_text(encoding="utf-8")
+            self.assertEqual(one.parent,Path(d)/"Zenglide notes")
+            self.assertLess(text.index("track my gym days"),text.index("first version ready"))
+            self.assertEqual(text.count("# Gym"),1)
+            self.assertEqual(C.keep("","فكرة").name,"Ideas.md")
+            self.assertEqual(C.keep("con","x").name,"con note.md")
+            self.assertEqual(C.keep("فكرتي","x").stem,"فكرتي")
+            with self.assertRaises(ValueError):
+                C.keep("x"," ")
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -85,6 +85,7 @@ class Answered(unittest.TestCase):
         app = Mock(wasted=0,idle=0.,past=[],chat=[],hinted=False)
         app.speaks.return_value = True
         app.voice.talking = False
+        app.interrupting.return_value = False
         return app
 
     def agent(self,**k):
@@ -104,6 +105,14 @@ class Answered(unittest.TestCase):
             with patch.object(D,"POOL"),patch.object(D.aloud,"say") as say:
                 D.Desktop.conclude(app,agent,None)
             self.assertEqual(say.called,spoken)
+
+    def test_done_is_not_said_over_them(self):
+        app = self.app()
+        app.interrupting.return_value = True
+        agent = app.turn = self.agent()
+        with patch.object(D,"POOL"),patch.object(D.aloud,"say") as say:
+            D.Desktop.conclude(app,agent,None)
+        say.assert_not_called()
 
     def test_it_does_not_go_deaf(self):
         app = self.app()

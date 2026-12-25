@@ -17,6 +17,8 @@ import types
 import urllib.parse
 from faults import note
 import notes
+import system
+from system import memory
 
 FLAG = "ZENGLIDE_EARS"
 HOST = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/"
@@ -42,15 +44,8 @@ def folder():
 
 def engine():
     """The folder with the program that runs the model. It comes with Zenglide."""
-    here = Path(sys.argv[0]).resolve().parent/"ears"
-    return here if (here/"sherpa-onnx-c-api.dll").is_file() and (here/"onnxruntime.dll").is_file() else None
-
-
-def memory():
-    class Status(c.Structure):
-        _fields_ = [("size",c.c_ulong),("load",c.c_ulong)]+[(x,c.c_ulonglong) for x in "abcdefg"]
-    got = Status(size=c.sizeof(Status))
-    return got.a/2**30 if c.windll.kernel32.GlobalMemoryStatusEx(c.byref(got)) else 0.
+    here = system.parts()/"ears"
+    return here if all((here/x).is_file() for x in system.ENGINE) else None
 
 
 def possible(language=None):
@@ -222,11 +217,9 @@ class Ears:
         if self.proc and self.proc.poll() is None:
             return
         self.end()
-        exe,app = Path(sys.executable),Path(sys.argv[0]).resolve()
-        args = [str(exe)] if exe.stem.lower()=="zenglide" else [str(exe.with_name("pythonw.exe")),"-E","-P",str(app)]
         # It gets its own folder and nothing else: no keys, no internet needed, no windows.
-        self.proc = subprocess.Popen(args,env={**os.environ,FLAG:str(folder()),FLAG+"_FOR":self.kind},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                                     creationflags=0x08000000,cwd=str(folder()))
+        self.proc = subprocess.Popen(system.me(),env={**os.environ,FLAG:str(folder()),FLAG+"_FOR":self.kind},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
+                                     **system.HIDDEN,cwd=str(folder()))
         if self.reply(40)!="ready":
             self.end()
             raise Trouble("The speech model on this PC couldn't start.")
@@ -309,9 +302,7 @@ def serve():
     room,out = os.environ[FLAG],os.fdopen(os.dup(1),"wb",0)
     into = os.fdopen(os.dup(0),"rb")
     where = engine()
-    os.add_dll_directory(str(where))
-    c.WinDLL(str(where/"onnxruntime.dll"))
-    lib = c.CDLL(str(where/"sherpa-onnx-c-api.dll"))
+    lib = system.speech(where)
     P = c.c_void_p
     for name,back,takes in (("GetVersionStr",c.c_char_p,()),("CreateOfflineRecognizer",P,(P,)),("CreateOfflineStream",P,(P,)),("AcceptWaveformOffline",None,(P,c.c_int32,P,c.c_int32)),
                             ("DecodeOfflineStream",None,(P,P)),("GetOfflineStreamResult",P,(P,)),("DestroyOfflineRecognizerResult",None,(P,)),("DestroyOfflineStream",None,(P,))):

@@ -17,7 +17,9 @@ A few things we care about:
 
 Needs Python 3.12 and Pillow (`pip install pillow`). For speech on the PC, and for the zip, also `pip install --no-deps sherpa-onnx-core==2.0.4`. The build downloads nothing.
 
-The code is in the `app` folder.
+On a Mac also `pip install pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa pyobjc-framework-UniformTypeIdentifiers`, on Linux `pip install jeepney`, and `pip install pyinstaller` for the download on either.
+
+The code is in the `app` folder. Files in `app/mac`, `app/linux` and `app/unix` (both of them) take the place of the Windows file with the same name when you build there.
 
 ```powershell
 cd app

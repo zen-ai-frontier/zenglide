@@ -1,7 +1,8 @@
 """Supersampled local patches composited onto one click-through alpha surface."""
 import math
 from PIL import Image,ImageDraw
-from pointer import Layer
+from layers import Layer
+import system
 
 BLUE = "#a99bff"
 
@@ -9,7 +10,7 @@ BLUE = "#a99bff"
 class Ink:
     def __init__(self,root,w,h):
         self.root,self.size = root,(w,h)
-        self.scale = root.winfo_fpixels("1i")/96
+        self.scale = system.scale(root)
         self.layer = None
         self.image = None
         self.count = 0

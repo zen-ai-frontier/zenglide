@@ -150,10 +150,14 @@ class Pc(Base):
     def test_check_up_only_looks(self):
         with patch.object(F,"known",return_value=self.room):
             text = pc.report(lambda s:time.sleep(.05))
-        for word in ("GB free","Memory:","Starts with Windows","Biggest files"):
+        for word in ("GB free","Memory:",*(["Starts with Windows"] if os.name=="nt" else []),"Biggest files"):
             self.assertIn(word,text)
 
     def test_settings_pages(self):
+        if os.name!="nt":
+            self.assertIn("luetooth",pc.setting("Bluetooth settings"))
+            self.assertEqual(pc.setting("; calc.exe"),pc.setting(""))
+            return
         for said,page in (("Bluetooth","bluetooth"),("wi-fi settings","network-wifi"),("dark mode","personalization-colors"),("zzz",""),("",""),("; calc.exe","")):
             self.assertEqual(pc.setting(said),"ms-settings:"+page)
 

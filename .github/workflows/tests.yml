@@ -23,3 +23,39 @@ jobs:
               echo "::error file=app/$t::$(grep -E '^(FAIL|ERROR):|Error' out.txt | sort -u | head -12 | tr '\n' '|')"; fi
           done
           exit $bad
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb xfwm4 at-spi2-core dbus-x11 pulseaudio espeak-ng gnome-keyring libxss1 libxtst6 libxcomposite1 fonts-inter xdg-user-dirs > /dev/null
+      - run: pip install pillow jeepney && pip install --no-deps sherpa-onnx-core==2.0.4
+      - run: python build.py
+      - name: Every test, on pretend replies and sound
+        shell: bash
+        run: |
+          pulseaudio --start --exit-idle-time=-1; bad=0
+          for t in test_*.py; do
+            if timeout 240 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash -c "echo -n x | gnome-keyring-daemon --unlock --components=secrets > /dev/null; python $t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1; fi
+          done
+          exit $bad
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: pip install pillow pyobjc-framework-Quartz pyobjc-framework-ApplicationServices pyobjc-framework-Cocoa pyobjc-framework-UniformTypeIdentifiers && pip install --no-deps sherpa-onnx-core==2.0.4
+      - run: python build.py
+      - name: Every test, on pretend replies and sound
+        run: |
+          bad=0
+          for t in test_*.py; do
+            if perl -e 'alarm 240; exec @ARGV' python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1; fi
+          done
+          exit $bad

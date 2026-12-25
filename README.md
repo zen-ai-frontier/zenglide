@@ -29,6 +29,8 @@ Nobody told it that "Margherita recipe" was about pizza.
 | Your Downloads folder is a mess | "Move the PDFs in Downloads to Documents, Invoices" |
 | You can't find a setting | "Where do I change the font?" or "Turn on dark mode" |
 | The laptop crawls | "Why is my laptop slow?" |
+| Homework is due | "Open Classroom, read my newest assignment and start a draft" |
+| You're hungry | "Put a shawarma without pickles in my basket" |
 | You need an answer, not ten links | "Research whether creatine helps memory" |
 | Your inbox is full of one sender | "Select every email from LinkedIn and delete them" |
 | You're staring at an empty page | "Research green tea and write 200 words in Notepad" |
@@ -42,6 +44,8 @@ Or just talk to it, like you would to a person. [Everything you can say](docs/GU
 2. Open **Zenglide.exe**. There's no installer.
 3. Pick your AI: a ChatGPT plan, or a key from OpenRouter, OpenAI, Claude, Gemini, Grok or DeepSeek.
 4. Click the circle and say something.
+
+**On a Mac or Linux**, take the file for your computer from the [newest release](https://github.com/zen-ai-frontier/zenglide/releases/latest). It says there how to open it.
 
 Windows will probably warn you that it doesn't know this app. That's true, it's new and not signed yet. [What to do about the warning, and how to check your download](docs/GUIDE.md#the-windows-warning)
 
@@ -61,7 +65,7 @@ It's a program that clicks for you, so that's the right question.
 
 - By default it asks before it pays, sends, deletes, installs or runs anything. No answer means no.
 - Paying and deleting need a real click, so a voice in the room can't do it.
-- Deleted files go to the Recycle Bin.
+- Deleted files go to the Recycle Bin or the Trash.
 - Name an app as private and it never looks at it.
 - There's no Zenglide server and no tracking. What you say and the text of the window it works in go to the AI you picked. When you ask it to look something up, the search goes to Google too. [Exactly what leaves your PC](PRIVACY.md)
 
@@ -73,11 +77,12 @@ Zenglide is free and open source. The AI behind it usually isn't. With a ChatGPT
 
 ## What it can't do yet
 
-- Only Windows. Tested on Windows 11, on one PC.
+- The Mac and Linux versions are new. They pass their tests on GitHub's machines, and hardly anyone has used them on a computer of their own yet. Windows is tested on Windows 11, on one PC.
+- On Linux it needs an X11 desktop to work in your apps. On Wayland it can only talk, research and handle files.
 - Only OpenRouter has been used for real. The other AIs and the ChatGPT sign-in pass tests against pretend copies.
 - It can't control windows that run as administrator, and some games and apps are slow for it.
 
-Mac is next on the list, and phones after that. [The plan for every device](docs/ROADMAP.md)
+Phones come after that. [The plan for every device](docs/ROADMAP.md)
 
 ## Help out
 

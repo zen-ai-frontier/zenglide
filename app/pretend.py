@@ -2,8 +2,13 @@
 import atexit
 import os
 import shutil
+import sys
 import tempfile
 
 HOME = tempfile.mkdtemp(prefix="zenglide-test-")
 os.environ["USERPROFILE"] = os.environ["HOME"] = HOME
 atexit.register(shutil.rmtree,HOME,True)
+if sys.platform=="darwin":
+    # There is no Keychain in that empty folder, and a Mac would ask the person about it in a box and wait.
+    import ctypes
+    ctypes.CDLL("/System/Library/Frameworks/Security.framework/Security").SecKeychainSetUserInteractionAllowed(0)

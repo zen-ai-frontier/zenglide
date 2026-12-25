@@ -82,6 +82,8 @@ class Place(unittest.TestCase):
         self.use(patch.object(vault,"load",return_value=None))
         self.use(patch.object(vault,"save"))
         self.use(patch.object(vault,"delete"))
+        if os.name!="nt":           # these keep one settings folder, wherever Windows may have two
+            self.use(patch.object(D,"claude",lambda:[f for f in (self.room/"local/Packages/Claude_x/LocalCache/Roaming/Claude",self.room/"roam/Claude") if f.is_dir()]))
 
     def use(self,patcher):
         self.addCleanup(patcher.stop)
@@ -311,7 +313,7 @@ class Working(Place):
     """An app at the door of a running Zenglide. The screen is pretend, so nothing real is touched."""
     def setUp(self):
         super().setUp()
-        desktop.aware()
+        desktop.system.aware()
         home = self.room/"roam/Claude"
         home.mkdir(parents=True)
         D.join("claude",True)
@@ -351,7 +353,7 @@ class Working(Place):
     def allow(self,yes=True):
         self.pump(lambda:self.app.panel.asking)
         q = self.app.panel.asking
-        self.assertEqual(q.title,"Let Claude use this PC?")
+        self.assertEqual(q.title,f"Let Claude use this {dict(nt='PC').get(os.name,'Mac' if sys.platform=='darwin' else 'computer')}?")
         self.assertTrue(q.strong,"a voice from the television is not enough")
         self.assertEqual(self.did,[])
         q.reply = yes
@@ -432,7 +434,7 @@ class Helper(Place):
         """Started the way Claude starts it: pythonw, with only pipes to talk through."""
         asks = [{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"claude-ai"}}},
                 {"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":2,"method":"tools/list"}]
-        exe = Path(sys.executable).with_name("pythonw.exe")
+        exe = Path(sys.executable).with_name("pythonw.exe") if os.name=="nt" else Path(sys.executable)
         got = subprocess.run([str(exe),"-E","-P",str(APP)],input=b"".join(json.dumps(x).encode()+b"\n" for x in asks)+b"nonsense\n",
                              capture_output=True,timeout=30,env={**os.environ,bridge.FLAG:"1"})
         replies = [json.loads(x) for x in got.stdout.splitlines()]

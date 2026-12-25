@@ -1,8 +1,8 @@
 """Everyday knowledge that needs no AI: which names are websites, where they live, and what a plain request for one means."""
-import ctypes
-import locale
 import re
 import urllib.parse
+import knowhow
+import system
 
 # name: (address, other names people say, how its tabs are titled when that is not the name)
 SITES = {
@@ -29,6 +29,9 @@ SITES = {
     "YouTube Studio":("https://studio.youtube.com/",(),()),
     "ChatGPT":("https://chatgpt.com/",("chat gpt",),()),
     "Claude":("https://claude.ai/",("claude ai",),()),
+    "Grok":("https://grok.com/",(),()),
+    "DeepSeek":("https://chat.deepseek.com/",("deep seek",),()),
+    "Copilot":("https://copilot.microsoft.com/",("microsoft copilot",),()),
     "Perplexity":("https://www.perplexity.ai/",(),()),
     "OpenRouter":("https://openrouter.ai/",("open router",),()),
     "Hugging Face":("https://huggingface.co/",("huggingface",),()),
@@ -62,6 +65,14 @@ SITES = {
     "PayPal":("https://www.paypal.com/",("pay pal",),()),
     "Airbnb":("https://www.airbnb.com/",(),()),
     "Booking.com":("https://www.booking.com/",("booking",),()),
+    "Talabat":("https://www.talabat.com/",("talabat uae","tallabat","talabaat"),()),
+    "Deliveroo":("https://deliveroo.com/",("delivery roo","deliver roo"),()),
+    "Noon":("https://www.noon.com/",("noon food","noon minutes"),()),
+    "Careem":("https://www.careem.com/",("kareem","careem food"),()),
+    "DoorDash":("https://www.doordash.com/",("door dash",),()),
+    "Instacart":("https://www.instacart.com/",(),()),
+    "Zomato":("https://www.zomato.com/",(),()),
+    "Swiggy":("https://www.swiggy.com/",(),()),
     "Uber Eats":("https://www.ubereats.com/",(),()),
     "Outlook":("https://outlook.live.com/mail/",("hotmail","outlook mail","outlook web"),()),
     "Yahoo Mail":("https://mail.yahoo.com/",(),()),
@@ -110,7 +121,7 @@ FIND = {
     "X":"https://x.com/search?q=","TikTok":"https://www.tiktok.com/search?q=","Netflix":"https://www.netflix.com/search?q=","Google Drive":"https://drive.google.com/drive/search?q=",
     "YouTube Music":"https://music.youtube.com/search?q=","Stack Overflow":"https://stackoverflow.com/search?q=","IMDb":"https://www.imdb.com/find/?q=",
     "Google Scholar":"https://scholar.google.com/scholar?q=","LinkedIn":"https://www.linkedin.com/search/results/all/?keywords=","AliExpress":"https://www.aliexpress.com/wholesale?SearchText="}
-BROWSERS = {"google chrome":"chrome.exe","chrome":"chrome.exe","microsoft edge":"msedge.exe","edge":"msedge.exe","firefox":"firefox.exe","brave":"brave.exe","opera":"opera.exe","vivaldi":"vivaldi.exe"}
+BROWSERS = {"google chrome":"chrome.exe","chrome":"chrome.exe","microsoft edge":"msedge.exe","edge":"msedge.exe","firefox":"firefox.exe","brave":"brave.exe","opera":"opera.exe","vivaldi":"vivaldi.exe","safari":"safari.exe"}
 KNOWN = {*BROWSERS.values(),"arc.exe","zen.exe","librewolf.exe","chromium.exe","opera_gx.exe"}
 # What people name by its use instead of its brand.
 USES = {"mail":("Gmail","Outlook","Yahoo Mail","Proton Mail","Mail","Outlook (new)","Outlook (classic)","Thunderbird"),
@@ -155,14 +166,21 @@ def place(said):
     bare = re.sub(r"\s+(?:app|application|program)$","",name,flags=re.I)
     site = NAMES.get(plain(name)) or NAMES.get(plain(bare))
     if site:
-        return Place(site,SITES[site][0],browser,new,web,site,app=bare!=name and not web)
+        return Place(site,knowhow.nearby(SITES[site][0]),browser,new,web,site,app=bare!=name and not web)
     if DOMAIN.fullmatch(name):
         return Place(name,name if "://" in name else "https://"+name,browser,new,True)
     return Place(name,"",browser,new,web)
 
 
-HOMES = {"gmail.com":"Gmail","twitter.com":"X","instagram.com":"Instagram","outlook.com":"Outlook","hotmail.com":"Outlook","maps.google.com":"Google Maps",
+HOMES = {"gmail.com":"Gmail",**{f"amazon.{end}":"Amazon" for end in knowhow.AMAZON.values()},"twitter.com":"X","instagram.com":"Instagram","outlook.com":"Outlook","hotmail.com":"Outlook","maps.google.com":"Google Maps",
          "chat.openai.com":"ChatGPT","notion.com":"Notion","threads.net":"Threads","claude.com":"Claude"}
+
+
+def host(url):
+    try:
+        return re.sub(r"^www\.","",(urllib.parse.urlsplit(url).hostname or "").lower())
+    except ValueError:
+        return ""
 
 
 def of(url):
@@ -214,14 +232,14 @@ OWN = re.compile(r"\b(?:my|our|file\w*|folder\w*|download\w*|desktop|documents?|
 
 def google(what):
     """A Google search in the language Windows is in. Otherwise a new browser gets the language of the country."""
-    code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(),"")
+    code = system.language()
     return FIND["Google"]+urllib.parse.quote_plus(what)+("&hl="+code.split("_")[0] if code else "")
 
 
 def address(site,what):
     if site=="Google":
         return google(what)
-    return FIND[site]+(urllib.parse.quote if FIND[site].endswith("/") else urllib.parse.quote_plus)(what)
+    return knowhow.nearby(FIND[site])+(urllib.parse.quote if FIND[site].endswith("/") else urllib.parse.quote_plus)(what)
 
 
 def search(text,at=""):

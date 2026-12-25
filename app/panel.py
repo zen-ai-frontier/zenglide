@@ -3,9 +3,7 @@
 Tk supplies the window, focus and events. No Tk widget is visible: every pixel is
 composed here, so edges, shadows and motion stay smooth at any display scale.
 """
-import ctypes as c
 import functools
-from ctypes import wintypes as wt
 import math
 import re
 import threading
@@ -23,10 +21,12 @@ import notes
 import past
 import shortcut
 import summon
+import system
 import who
 from collections import namedtuple
-from mark import STEPS as TURN,blend,icons
-from pointer import Surface,artwork
+from mark import STEPS as TURN,blend,glyph,icons
+from layers import Surface
+from pointer import artwork
 from faults import note
 from summon import TOGGLE
 
@@ -242,12 +242,8 @@ class Panel:
     def __init__(self,app):
         self.app = app
         root = self.root = app.root
-        area = wt.RECT()
-        if c.windll.user32.SystemParametersInfoW(48,0,c.byref(area),0):
-            self.left,self.right,self.top = area.left,area.right,area.top
-        else:
-            self.left,self.right,self.top = 0,app.w,0
-        self.scale = min(max(1,root.winfo_fpixels("1i")/96),(self.right-self.left)/WIDTH)
+        self.left,self.top,self.right,_ = system.desk() or (0,0,app.w,0)
+        self.scale = min(max(1,system.scale(root)),(self.right-self.left)/WIDTH)
         p = self.px
         self.W,self.H = p(WIDTH),p(HEIGHT)
         root.withdraw()
@@ -281,9 +277,7 @@ class Panel:
         self.drag = None
         self.over = self.pointer = None
         self.shake = 0
-        moves = wt.BOOL(True)
-        c.windll.user32.SystemParametersInfoW(0x1042,0,c.byref(moves),0)
-        self.lively = bool(moves.value)         # Windows can be told to go without animations.
+        self.lively = system.lively()
         self.dead = False
         self.frames = 0
         self.width = Spring(SMALL,360,30)
@@ -311,12 +305,12 @@ class Panel:
         self.remark = None                      # a line under the shortcut page
         self.tries = [Item(text,"\ue768",lambda t=text:app.tell(t)) for text in ("Find lo-fi on YouTube","Write a poem in Notepad","What is on my screen?")]
 
-        self.font = ImageFont.truetype("segoeui.ttf",p(15))
-        self.bold = ImageFont.truetype("seguisb.ttf",p(15))
-        self.small = ImageFont.truetype("seguisb.ttf",p(13.5))
-        self.tiny = ImageFont.truetype("segoeui.ttf",p(11.5))
-        self.little = ImageFont.truetype("segoeui.ttf",p(12.5))
-        self.large = ImageFont.truetype("seguisb.ttf",p(17.5))
+        self.font = ImageFont.truetype(system.REGULAR,p(15))
+        self.bold = ImageFont.truetype(system.BOLD,p(15))
+        self.small = ImageFont.truetype(system.BOLD,p(13.5))
+        self.tiny = ImageFont.truetype(system.REGULAR,p(11.5))
+        self.little = ImageFont.truetype(system.REGULAR,p(12.5))
+        self.large = ImageFont.truetype(system.BOLD,p(17.5))
         self.icon_font = icons(p(16)*4)
         self.cache = {}
         self.glass = slab(p(34),p(34),p(11),0,"#232833","#232833",.0,0)
@@ -351,11 +345,7 @@ class Panel:
         root.bind("<Alt-F4>",lambda _:self.action(app.close))
         root.bind("<Escape>",self.escape)
         root.bind("<Destroy>",self.gone,add="+")
-        self.timing = c.windll.winmm
-        # Stay smooth when other programs keep every core busy.
-        kernel = c.windll.kernel32
-        kernel.GetCurrentThread.restype = wt.HANDLE
-        kernel.SetThreadPriority(wt.HANDLE(kernel.GetCurrentThread()),2)
+        system.hurry()
         self.fast = False
         self.loop()
         self.root.after(1500,self.prepare)
@@ -791,7 +781,7 @@ class Panel:
     def recorded(self,event):
         if event.keysym in ("Control_L","Control_R","Shift_L","Shift_R","Alt_L","Alt_R","Win_L","Win_R"):
             return
-        wrong = self.app.rekey(summon.spelled(event.keycode,summon.held()))
+        wrong = self.app.rekey(summon.spelled(event.keycode,summon.held(),event.keysym))
         if not wrong:
             self.recording = False
         self.keys(wrong)
@@ -894,7 +884,7 @@ class Panel:
 
     def hide(self):
         self.tuck(True)
-        self.app.overlay.answers.show("I'm still here. "+TOGGLE+" brings me back, or a click on my sign next to the clock.")
+        self.app.overlay.answers.show("I'm still here. "+TOGGLE+" brings me back"+(", or a click on my sign next to the clock." if self.app.tray and self.app.tray.there else "."))
 
     def pin(self):
         try:
@@ -1159,7 +1149,7 @@ class Panel:
         if key not in self.cache:
             n = self.px(24)*4
             mask = Image.new("L",(n,n))
-            ImageDraw.Draw(mask).text((n/2,n/2),ICONS.get(name,name),font=self.icon_font,fill=255,anchor="mm")
+            glyph(ImageDraw.Draw(mask),n/2,ICONS.get(name,name),self.icon_font,255)
             mask = mask.resize((size,size),Image.Resampling.LANCZOS)
             layer = Image.new("RGBA",mask.size,color)
             layer.putalpha(mask)
@@ -1556,10 +1546,9 @@ class Panel:
 
     def watch(self,dt):
         """The parked pointer leans a little towards the mouse, as if paying attention."""
-        spot = wt.POINT()
-        c.windll.user32.GetCursorPos(c.byref(spot))
+        sx,sy = system.cursor()
         fx,fy = self.circle_at()
-        dx,dy = spot.x-(self.x.x-self.W/2+fx),spot.y-(self.top+fy)
+        dx,dy = sx-(self.x.x-self.W/2+fx),sy-(self.top+fy)
         far = math.hypot(dx,dy) or 1
         reach = 3.4*self.scale*(1-math.exp(-far/220))
         for spring,v in zip(self.lean,(dx,dy)):
@@ -1793,7 +1782,7 @@ class Panel:
                 note(exc)
         if moving!=self.fast:
             # One-millisecond timers only while something is actually moving.
-            (self.timing.timeBeginPeriod if moving else self.timing.timeEndPeriod)(1)
+            system.smooth(moving)
             self.fast = moving
         spent = (time.perf_counter()-now)*1000
         if not self.dead:
@@ -1803,5 +1792,5 @@ class Panel:
         if event.widget is self.root:
             self.dead = True
             if self.fast:
-                self.timing.timeEndPeriod(1)
+                system.smooth(False)
                 self.fast = False

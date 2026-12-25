@@ -10,41 +10,32 @@ There are no dates here on purpose. This is a small project, and one thing gets 
 - A signed download, so Windows stops warning about it
 - The other AIs tried with real accounts, not only pretend ones
 
-## Next: split the brain from the hands
-
-Voice, memory, the AI services and the safety rules are the same on every computer. Reading windows, clicking, typing, the bar and the locked key storage are different on each one. Today they're mixed together. Pulling them apart comes before any new device, and it's also the best place to help if you write Python.
-
-## Then: every device
+## Next: every device
 
 | Device | Can an app control other apps there? | What Zenglide would be |
 | --- | --- | --- |
 | Windows | Yes | The full app. It exists |
-| Mac | Yes, once you allow Accessibility and Screen Recording | The full app |
-| Linux | Mostly, it depends on the desktop | The full app, later |
+| Mac | Yes, once you allow Accessibility and Screen Recording | The full app. First version |
+| Linux | Mostly, it depends on the desktop | The full app. First version, for X11 |
 | Android | Not through Google Play, which [forbids it](https://support.google.com/googleplay/android-developer/answer/10964491) for most apps | A remote for your computer |
 | iPhone | No | A remote for your computer |
 
 **Phone.** It starts as a web page that you pair with your PC by scanning a code. You talk, watch, approve and stop from there. One page works on both kinds of phone.
 
-**Mac.** The parts that need a Mac version, and what would replace them:
+**Mac and Linux.** The first versions exist. What was written for each:
 
-| On Windows (in `app/`) | On a Mac |
-| --- | --- |
-| UI Automation reads the buttons and text in a window (`uia.py`) | The Accessibility API |
-| Sending clicks and keys (`hands.py`) | Quartz events |
-| The key locked to your Windows user (`vault.py`) | Keychain |
-| The see-through bar and the pointer (`panel.py`, `pointer.py`) | A borderless window that floats on top |
-| Speech on the PC (`local.py`, `lips.py`) | The same models |
-| The sign next to the clock (`tray.py`) | The menu bar |
+| On Windows (in `app/`) | On a Mac (`app/mac/`) | On Linux (`app/linux/`) |
+| --- | --- | --- |
+| UI Automation reads a window (`uia.py`) | The Accessibility API | AT-SPI |
+| Clicks and keys (`hands.py`) | Quartz events | X11 |
+| The key locked to your user (`vault.py`) | Keychain | Your keyring |
+| The see-through bar and pointer (`layers.py`) | Core Animation | X11 |
+| The sign next to the clock (`tray.py`) | The menu bar | The tray, where the desktop has one |
 
-We ran a first check on one of GitHub's Macs (macOS 26, Intel, 24 December 2026). It's a small experiment, not a Mac version:
+On GitHub's machines (macOS 15, Ubuntu 24.04) both can read, click and type in real apps, use a browser, open files, record, speak and lock away a key. Still unknown: how they do on people's own computers, with their screens, microphones, languages and apps. If you have one, [tell us what happened](https://github.com/zen-ai-frontier/zenglide/issues/new/choose).
 
-- It could see the buttons in TextEdit, take a picture of the screen, move the pointer, use Keychain and show a clear floating bar.
-- 24 of the 48 code files already load there. The other 24 stop at something only Windows has. Loading isn't the same as working.
-- Reading TextEdit took over two minutes, which is far too slow. Whether that was the borrowed machine or our simple test, we don't know yet.
-- Typing isn't proven. The test found no text box to check.
-
-It needs testing on real Macs, and Apple's developer membership (99 dollars a year) so that it opens without a warning. If you have a Mac and want to help, [say so in an issue](https://github.com/zen-ai-frontier/zenglide/issues/new/choose).
+- **Mac:** it opens with a warning until Zenglide is signed, which needs Apple's developer membership (99 dollars a year). After an update your Mac may ask for its permissions again.
+- **Linux:** working in your apps needs X11. Wayland keeps apps from controlling each other, and its own way of allowing that differs per desktop. Chrome and its relatives have to be opened by Zenglide, or it sees them only as pictures.
 
 ## For people who build things with AI
 

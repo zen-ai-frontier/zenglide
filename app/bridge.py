@@ -7,8 +7,8 @@ import json
 import os
 from pathlib import Path
 import socket
-import subprocess
 import sys
+import system
 import time
 
 FILE = Path.home()/".zenglide"/"door.json"
@@ -26,7 +26,7 @@ tabs {has:["word"],then} every browser tab at once. then: list, read or close. A
 list {has,then} a whole long list by scrolling. then: list, select, tick
 files {in:"Downloads",has,kinds:["pdf"],older:30,then,to} many files at once. then: list, move, bin. Also names:["exact.pdf"], deep:true | find {name} the user's files | file {path,how} how: open, show, read | undo {} puts files back
 windows {has,then} then: close, minimize | setting {page:"bluetooth"} a page of Windows Settings | pc {} check-up: space, memory, battery, what is busy
-wait {for:"words",gone:"words",minutes} for something slow, or {ms} | copy {text} | remind {minutes,text} | point {id,name} show the user where something is | say {text} a small card on their screen
+wait {for:"words",gone:"words",minutes} for something slow, or {ms} | copy {text} | remind {minutes,text} or {at:"2026-12-28 17:00",text} | point {id,name} show the user where something is | say {text} a small card on their screen
 Always copy a control's name along with its id. For many tabs or files use tabs, files or list once, not one by one. To write a whole text use one type step."""
 TOOLS = [
     {"name":"see_pc","title":"Look at the PC","description":"See what is open on the user's Windows PC: the current window's controls and text, and the names of the other windows. A picture too, if you ask for it.",
@@ -62,17 +62,9 @@ class Line:
         self.sock,self.file = sock,file
 
     def wake(self):
-        exe = Path(sys.executable)
-        args = [str(exe)] if exe.stem.lower()=="zenglide" else [str(exe.with_name("pythonw.exe")),"-E","-P",str(Path(sys.argv[0]).resolve())]
         env = {k:v for k,v in os.environ.items() if k!=FLAG}
         # On its own, so closing Claude or ChatGPT does not take Zenglide with it.
-        for flags in (0x01000208,0x208):
-            try:
-                subprocess.Popen(args,env=env,creationflags=flags,close_fds=True,cwd=str(Path.home()),
-                                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-                return
-            except OSError:
-                pass
+        system.alone(system.me(),env)
 
     def open(self):
         until,woken = time.monotonic()+25,False

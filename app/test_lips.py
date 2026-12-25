@@ -2,6 +2,7 @@
 import pretend  # noqa: F401  before anything that looks for the user's folder
 import json
 from pathlib import Path
+import os
 import sys
 import tempfile
 import threading
@@ -162,7 +163,7 @@ class Every(Alone):
             self.assertEqual("Theo" in names,ready)
             self.assertEqual("Natural voices, free" in names,not ready)
             self.assertEqual("Daniel" in names,kind is not B.Claude)
-            self.assertIn("Windows voice",names)
+            self.assertIn("Windows voice" if os.name=="nt" else "Mac voice" if sys.platform=="darwin" else "System voice",names)
 
 
 class Falls(Alone):
@@ -180,7 +181,7 @@ class Falls(Alone):
                 said.append((text,voice))
                 heard(b"\1\0"*2400)
         self.on(ready=lambda:True,Line=Here)
-        for p in (patch.object(aloud,"Speaker",Box),patch.object(aloud,"windows",lambda reply,parts,kept:plain.extend(parts)),patch.object(aloud,"mouth",lambda:(None,None,"river")),patch.object(aloud,"note",lambda *_:None),
+        for p in (patch.object(aloud,"Speaker",Box),patch.object(aloud,"builtin",lambda reply,parts,kept,holding:plain.extend(parts)),patch.object(aloud,"mouth",lambda:(None,None,"river")),patch.object(aloud,"note",lambda *_:None),
                   patch.object(aloud,"wire",Broken())):
             p.start()
             self.addCleanup(p.stop)

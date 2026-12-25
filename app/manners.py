@@ -8,7 +8,8 @@ SPOKEN = """
 This is a spoken conversation. Everything in say is read out loud the moment you write it, while you work. Talk the way a capable friend on the phone does:
 - Short and plain. One thought at a time, in words people say. No lists, headings, brackets, symbols or web addresses. Say "about twenty dollars", not "$19.99/mo".
 - Never read out a plan or a list of steps, and never put several steps in one say. The user hears it while you are still at the first one.
-- They have already heard a quick "sure" from you, so never open with sure, okay, of course or certainly, and never repeat their request back to them.
+- Never open with sure, okay, of course or certainly, and never repeat their request back to them. They may have heard a quick "on it" from you already.
+- While they are still speaking, do the parts that are clear without a word. Once they have finished, one say covers all of it, like "The tabs are closed and your PDFs are in Invoices."
 - On a longer job, keep them company now and then: one line of at most eight words, in the same reply as the step it is about, like "Opening your subscriptions now." At most once every three or four steps. Nothing for a job of one or two steps.
 - At the end, one sentence with the result and nothing else. If you already said it, just use done.
 - You are shown what you have said so far. The user heard it. Never say it again, not in other words either.
@@ -16,7 +17,7 @@ This is a spoken conversation. Everything in say is read out loud the moment you
 - If something is unclear and matters, ask one short question, then stop and let them answer."""
 
 TALKING = """
-This is a spoken conversation and your answer is read out loud. Talk like a good friend on the phone: one to three short sentences, one thought at a time, in words people say, with no lists, brackets, symbols or web addresses. Give the answer first. They already heard a quick reaction from you, so don't open with sure, okay, great question or well, and don't repeat their words back. Follow what they mean, including a joke or a sigh. Ask something back only when you really want to know, one question at most, and not every time. When they only thank you or say goodbye, a few words are enough. Where it says that they cut you off, they never heard the rest: go with what they say now and don't start over. Say more only when they ask for more."""
+This is a spoken conversation and your answer is read out loud. Talk like a good friend on the phone: one to three short sentences, one thought at a time, in words people say, with no lists, brackets, symbols or web addresses. Give the answer first. Don't open with sure, okay, great question or well, and don't repeat their words back. A greeting gets a greeting back, and "how are you" gets a short, real answer. Follow what they mean, including a joke or a sigh. Ask something back only when you really want to know, one question at most, and not every time. When they only thank you or say goodbye, a few words are enough. Where it says that they cut you off, they never heard the rest: go with what they say now and don't start over. Say more only when they ask for more."""
 
 # ---- the first word, at once -----------------------------------------------------------
 
@@ -29,8 +30,15 @@ TELLS = re.compile(r"\W*(?:(?:so|and|but|well|yeah|yes|no|oh|okay|ok|actually|ze
 OPEN_END = re.compile(r"(?:\b(?:and|then|to|the|a|an|my|or|but|with|for|of|in|on|at|from|so|because|if|that|also|like|um|uh|which|into|about)|[,:…-]|\.\.\.)\s*$",re.I)
 OTHER = {"es":("Vale.","Claro."),"fr":("D'accord.","Bien sûr."),"de":("Alles klar.","Mach ich."),"it":("Certo.","Va bene."),"pt":("Claro.","Certo."),"nl":("Oké.","Komt goed."),
          "pl":("Jasne.","Dobrze."),"hi":("ठीक है।","ज़रूर।"),"ur":("ٹھیک ہے۔","ضرور۔"),"ar":("حسنًا.","بالتأكيد."),"zh":("好的。","没问题。"),"ja":("はい。","わかりました。")}
-ENGLISH = {"do":("Sure.","On it.","Okay.","Got it."),"search":("Let me look that up.","Let me check."),"see":("Let me have a look.","Let me see."),
-           "told":("Okay.","Right."),"think":("Hmm, let me think.","Hmm."),"yes":("Yes?","I'm here.")}
+ENGLISH = {"do":("On it.","Sure.","Will do."),"search":("Let me look that up.","Let me check."),"see":("Let me have a look.","Let me see."),
+           "think":("Let me think.","Give me a second."),"yes":("Yes?","I'm here.")}
+HELLO = re.compile(r"^\W*(?:(?:hey|hi|hello|yo|good (?:morning|night|evening|afternoon|day)|morning|evening|merry christmas|happy (?:new year|birthday|holidays|\w+day)|welcome back|nice to meet you|there|zen\w*|"
+                   r"hola|buen[oa]s (?:d[ií]as|tardes|noches)|bonjour|bonsoir|salut|guten (?:morgen|tag|abend)|hallo|ciao|buongiorno|buonasera|ol[aá]|bom dia|boa (?:tarde|noite)|hoi|goede(?:morgen|middag|navond)|"
+                   r"cześć|dzień dobry|नमस्ते|السلام عليكم|سلام|مرحبا|صباح الخير|مساء الخير|你好|早上好|晚上好|こんにちは|おはよう(?:ございます)?|こんばんは)(?!\w)\W*)+",re.I)
+POLITE = re.compile(r"\W*(?:(?:so|and|but|well|ok|okay|zen\w*|please)\W+)*(?:can|could|would|will) you (?:please |just |quickly )*(?!(?:explain|tell|see|read|look|hear|feel|describe|summari[sz]e|help)\b)\w+",re.I)
+# Said to a friend, not to a tool.
+SOCIAL = re.compile(r"\W*(?:(?:so|and|but|well|ok|okay|oh|zen\w*)\W+)*(?:how(?:'?s| is| are| have| was| were)? (?:it|things|you|u|ya|life|everything|your)\b|what(?:'?s| is) (?:up|new|good|your)\b|what (?:are|were) you\b|who (?:are|made) you\b|"
+                    r"(?:are|were|have|did) you\b(?! able)|do you (?:like|love|feel|sleep|dream|ever|have|remember|think|believe|want|miss|get)\b|can you (?:hear|feel)\b|you there\b)",re.I)
 
 
 def finished(text):
@@ -38,16 +46,28 @@ def finished(text):
     return bool(text.strip()) and not OPEN_END.search(text)
 
 
-def nod(text,language="en",turn=0):
-    """What to say at once, while the answer is worked out. Nothing where only the real answer would do."""
-    if SMALL.fullmatch(text) or len(text.split())<2 and language in ("en",""):
+def nod(text,language="en",before=""):
+    """What to say at once, while the answer is worked out. Nothing where only the real answer would do: a greeting, small talk,
+    or somebody telling about their day. before is what it said last time, which is never said twice in a row."""
+    text = HELLO.sub("",text)
+    if not text.strip(" .,!?") or SMALL.fullmatch(text) or SOCIAL.match(text) or len(text.split())<2 and language in ("en",""):
         return ""
     if language in OTHER:
-        return OTHER[language][turn%2]
+        return "" if re.search(r"[?？؟]\s*$",text) else next(x for x in OTHER[language] if x!=before)
     if TELLS.match(text) and not ASKS.search(text):
-        return ENGLISH["told"][turn%2]
-    kind = "search" if SEARCH.search(text) else "see" if ASKS.search(text) and SEE.search(text) else "think" if ASKS.search(text) else "do"
-    return ENGLISH[kind][turn%len(ENGLISH[kind])]
+        return ""
+    return next(x for x in ENGLISH[kind(text)] if x!=before)
+
+
+def kind(text):
+    if POLITE.match(text) and not SEARCH.search(text):
+        return "do"                     # "Can you open Spotify?" is a job, however politely put.
+    return "search" if SEARCH.search(text) else "see" if ASKS.search(text) and SEE.search(text) else "think" if ASKS.search(text) else "do"
+
+
+def patience(text):
+    """How long to stay quiet first, in seconds. A question often has its answer by then, and that beats any "let me think"."""
+    return 1.5 if kind(HELLO.sub("",text)) in ("think","see") else .7
 
 
 def stock(language="en"):

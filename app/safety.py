@@ -96,7 +96,7 @@ def erase(app):
         left.append("the speech model")
     past.close()
     folder = Path(notes.FILE).parent
-    for name in ("notes.json","habits.json","past.bin","voice.bin","myvoice.bin","spend.json","errors.txt","chatgpt.bin","door.json"):      # Only what is ours, by name.
+    for name in ("notes.json","habits.json","past.bin","voice.bin","myvoice.bin","spend.json","errors.txt","chatgpt.bin","door.json","reminders.json"):      # Only what is ours, by name.
         try:
             (folder/name).unlink(missing_ok=True)
         except OSError:

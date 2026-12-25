@@ -93,7 +93,7 @@ class Keys(unittest.TestCase):
 
 class Screens(unittest.TestCase):
     def setUp(self):
-        desktop.aware()
+        desktop.system.aware()
         self.root = tk.Tk()
         self.app = desktop.Desktop(self.root)
         self.addCleanup(self.app.close)

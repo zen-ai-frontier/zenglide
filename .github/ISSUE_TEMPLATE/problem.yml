@@ -9,7 +9,7 @@ body:
     attributes: {label: What happened, and what did you expect?}
     validations: {required: true}
   - type: dropdown
-    attributes: {label: Windows, options: [Windows 11, Windows 10, Not sure]}
+    attributes: {label: Your computer, options: [Windows 11, Windows 10, Mac, Linux, Not sure]}
     validations: {required: true}
   - type: input
     attributes: {label: Which AI?, placeholder: "OpenRouter, ChatGPT plan, Gemini..."}

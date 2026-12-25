@@ -22,7 +22,10 @@ Everything Zenglide does, in detail. The short version is on the [front page](..
 - "Where do I change the font?"
 - "Why is my laptop slow?" · "Turn on dark mode" · "Put those files back"
 - "Remember that I write in British English" · "Never look at WhatsApp"
-- "Remind me in 20 minutes to check the oven"
+- "Remind me in 20 minutes to check the oven" · "Remind me on Friday at 5 about my essay"
+- "Open Google Classroom, read my newest English assignment and what's attached, and write a draft"
+- "Put a shawarma without pickles in my basket and show me before I pay"
+- "Tell Claude to plan my app, wait for the answer and tell me what it says"
 - "Open Gmail" · "Open YouTube and search for lofi" · "No, in Chrome"
 - "Research whether creatine helps memory"
 - Or just talk to it. Questions, advice and ideas go to a smarter model.
@@ -32,6 +35,16 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 **Websites.** "Open Gmail" goes to the Gmail tab you have open, or to a new tab in the browser you are using. When something is both an app and a website, it opens the app if you have it. Say "no, in Chrome" once and it does that from then on.
 
 **Research.** It searches in your browser while you watch, reads the best pages and writes a short answer with its sources. Move to another window and it leaves the browser alone and finishes in the background. Settings, More can turn the browser part off.
+
+**Schoolwork.** It opens the class, finds the newest assignment, reads it with what is attached and writes a draft. It hands nothing in unless you say so.
+
+**Ordering.** It fills the basket and stops before the money. Extras such as a warranty get a "No thanks", unless you spoke of them.
+
+**Accounts.** Say which one, like "with my school account" or its address. If you don't, and there are several, it asks. Signing in is always yours to do.
+
+**Other AIs.** It can write to the ChatGPT, Claude or Gemini app, or their websites, wait for the answer, check it and send it back when something is missing. Your PC has to stay on and unlocked. This part is new.
+
+**Reminders** can be up to a year away. If Zenglide was closed at the time, you get them when it opens.
 
 **It remembers.** What you talked about, what you said about yourself and how it did a job are still there after a restart, so "what were we doing yesterday?" works. The file is locked to your Windows user, and you can read, delete or switch it off in Settings, More, What it remembers.
 

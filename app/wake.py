@@ -16,7 +16,7 @@ from ears import TICK,Phrases
 from faults import note
 import local
 from microphone import Stream
-from voice import locked
+from system import locked,play
 import who
 
 RATE = 16000
@@ -241,11 +241,7 @@ def chime():
             w.setparams((1,2,rate,0,"NONE","NONE"))
             w.writeframes(sound.tobytes())
         tune = out.getvalue()
-    import winsound
-    try:
-        winsound.PlaySound(tune,winsound.SND_MEMORY|winsound.SND_NODEFAULT)
-    except RuntimeError:
-        pass
+    play(tune)
 
 
 tune = b""

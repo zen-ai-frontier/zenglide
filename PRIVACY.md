@@ -31,6 +31,9 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - The app reaches Zenglide through an address that only this PC can use, with a key that is new every time Zenglide opens.
 - Switching it on adds one entry to that app's own settings file. A copy of the file from before stays beside it, ending in `.before-zenglide`. Switching it off takes the entry out.
 
+**When you ask it to give a job to another AI**
+- What you asked for goes to that app or website, under your account there, and its answer goes to your own AI to be checked.
+
 **Not sent**
 - Windows and tabs of apps or sites you called private. This goes by the name in the window title, so a site that does not show its name there is not recognised.
 - What is in password boxes.
@@ -55,6 +58,8 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - A short list of errors, `%USERPROFILE%\.zenglide\errors.txt`, with places in the code and never words or screen text.
 - What you asked it to remember, your private apps and your settings, in `notes.json` in the same folder. Say "forget everything" to clear what it remembers, earlier conversations too.
 - Which apps and sites you open by name and how often, in `habits.json` there, so that "my email" means yours. A short version of it (such as "mail is Gmail") goes to your AI with a request. See it, delete any of it or turn it off in Settings, More, What it remembers.
+- Your reminders, in `reminders.json` there, until they have rung.
+- When you name an account, it looks up the names and addresses of the people set up in Chrome, Edge or Brave on your PC, to open the right one. It never reads sign-ins or passwords.
 - What each part cost per day, in `spend.json` there. Amounts only.
 - Earlier conversations, in `past.bin` there: the last 400 requests in short, how they were done, and up to 60 things you said about yourself. Windows locks the file to your user. Requests that seem to hold a password, a code or a long number are left out, and so are private apps, but this goes by the wording and can miss one. Read it, delete it or switch it off in Settings, More, What it remembers.
 - The sound of a few short words like "Sure", in `voice.bin` there, so they can be said at once.

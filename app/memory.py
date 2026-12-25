@@ -4,6 +4,7 @@ from card import FIELD,FAINT,INK,LINE,SOFT,Card
 import habits
 import notes
 import past
+import system
 
 
 def show(app,learned=False,talks=False):
@@ -41,7 +42,7 @@ def told(card):
     for title,name,y,h in (("Keep in mind, one thing on each line","about",112,190),("Apps and sites it must never look at","private",342,92)):
         card.text(title,28,y,13)
         card.picture(card.slab(464,h,13,FIELD,LINE),28,y+26)
-        box = tk.Text(card.canvas,wrap="word",relief="flat",bd=0,bg=FIELD,fg=INK,font=("Segoe UI",-p(14)),spacing3=p(4),undo=True,
+        box = tk.Text(card.canvas,wrap="word",relief="flat",bd=0,bg=FIELD,fg=INK,font=(system.FACE,-p(14)),spacing3=p(4),undo=True,
                       insertbackground="#b9c4dc",highlightthickness=0,selectbackground="#3a4152")
         box.insert("1.0","\n".join(got[name]))
         card.canvas.create_window(p(42),p(y+36),window=box,anchor="nw",width=p(436),height=p(h-20))

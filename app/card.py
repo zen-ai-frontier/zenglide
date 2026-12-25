@@ -1,8 +1,8 @@
 """The one kind of window Zenglide has: a quiet dark card. Sign-in and History are both drawn with it."""
-import ctypes as c
 import tkinter as tk
 from PIL import Image,ImageDraw,ImageFont,ImageTk
-from mark import blend,icons,chosen
+from mark import blend,icons,chosen,glyph as sign
+import system
 
 BACK,FIELD,LINE = "#12151b","#1b1f28","#262b36"
 INK,SOFT,FAINT,WARN = "#eef2fb","#a3adc2","#7c879e","#f0a5a8"
@@ -11,7 +11,7 @@ INK,SOFT,FAINT,WARN = "#eef2fb","#a3adc2","#7c879e","#f0a5a8"
 class Card:
     def __init__(self,root,title,w,h):
         self.root,self.w,self.h = root,w,h
-        self.scale = max(1,root.winfo_fpixels("1i")/96)
+        self.scale = max(1,system.scale(root))
         win = self.win = tk.Toplevel(root)
         win.withdraw()
         win.title(title)
@@ -46,13 +46,7 @@ class Card:
             win.geometry(f"+{(win.winfo_screenwidth()-self.px(self.w))//2}+{(win.winfo_screenheight()-self.px(self.h))*2//5}")
             win.deiconify()
             win.update_idletasks()
-            hwnd = c.windll.user32.GetAncestor(win.winfo_id(),2)
-            # Round corners and a soft shadow from Windows 11. Windows 10 ignores this and shows square ones.
-            for key,value in ((33,2),(20,1),(34,0x362b26)):
-                v = c.c_int(value)
-                c.windll.dwmapi.DwmSetWindowAttribute(c.c_void_p(hwnd),key,c.byref(v),4)
-            # A window without a frame has no taskbar button unless asked for, and people lose windows that have none.
-            c.windll.user32.SetWindowLongW(c.c_void_p(hwnd),-20,c.windll.user32.GetWindowLongW(c.c_void_p(hwnd),-20)&~0x80|0x40000)
+            system.dress(win)
             win.withdraw()
             win.deiconify()
         win.lift()
@@ -71,7 +65,7 @@ class Card:
     def font(self,size,bold=False):
         key = size,bold
         if key not in self.fonts:
-            self.fonts[key] = ImageFont.truetype("seguisb.ttf" if bold else "segoeui.ttf",round(size*self.scale))
+            self.fonts[key] = ImageFont.truetype(system.BOLD if bold else system.REGULAR,round(size*self.scale))
         return self.fonts[key]
 
     def picture(self,image,x,y,anchor="nw",tag=""):
@@ -130,7 +124,7 @@ class Card:
         im = Image.new("RGBA",(n,n))
         ImageDraw.Draw(im).rounded_rectangle((0,0,n-1,n-1),n*.31,fill=(*color,255 if hot else 43))
         glyph = Image.new("RGBA",(n,n))
-        ImageDraw.Draw(glyph).text((n/2,n/2),icon,font=icons(self.px(16)*4),fill="#12151b" if hot else color,anchor="mm")
+        sign(ImageDraw.Draw(glyph),n/2,icon,icons(self.px(16)*4),"#12151b" if hot else color)
         im.alpha_composite(glyph)
         return im.resize((n//4,n//4),Image.Resampling.LANCZOS)
 

@@ -4,19 +4,12 @@ Drawn entirely in code. No logo, icon or artwork of any other product is used.
 turn goes from 0 to 1 and joins up again.
 """
 import math
+from signs import glyph,icons
 from PIL import Image,ImageChops,ImageDraw,ImageFilter,ImageFont
 
 STEPS = 72                      # pictures kept ready for one full turn
 COLORS = (134,250,204),(158,146,255),(255,158,216)      # mint, lilac, rose
 K = 3                           # drawn this much larger, then reduced
-
-
-def icons(size):
-    """Windows 11 calls its icon font one thing and Windows 10 another. The signs used are in both."""
-    try:
-        return ImageFont.truetype("SegoeIcons.ttf",size)
-    except OSError:
-        return ImageFont.truetype("segmdl2.ttf",size)
 
 
 def chosen(w,h,r,line,face=(38,46,60),edge=235):

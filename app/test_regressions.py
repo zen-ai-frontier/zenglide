@@ -15,7 +15,7 @@ from desktop import Desktop
 
 class Dialogs(unittest.TestCase):
     def setUp(self):
-        desktop.aware()
+        desktop.system.aware()
         self.root = tk.Tk()
         self.app = Desktop(self.root)
         self.addCleanup(self.app.close)
@@ -158,6 +158,7 @@ class Dialogs(unittest.TestCase):
             made.assert_not_called()
         self.assertIsNone(app.voice.recorder)
 
+    @unittest.skipIf(sys.platform=="darwin","the pretend home folder has no Keychain")
     def test_saved_key_round_trip(self):
         import vault
         name = "Zenglide/self-test"
