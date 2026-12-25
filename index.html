@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zenglide: an AI that uses your computer for you</title>
+<meta name="description" content="Zenglide is a free, open source AI voice assistant for Windows, with test versions for Mac and Linux. Say what you want done and it does the clicking, typing and tidying in the apps you already have.">
+<link rel="canonical" href="https://zen-ai-frontier.github.io/zenglide/">
+<meta name="theme-color" content="#0a1730">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Zenglide: an AI that uses your computer for you">
+<meta property="og:description" content="You just talk. It does the clicking.">
+<meta property="og:url" content="https://zen-ai-frontier.github.io/zenglide/">
+<meta property="og:image" content="https://zen-ai-frontier.github.io/zenglide/files/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="files/icon.svg" type="image/svg+xml">
+<link rel="preload" href="files/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Zenglide","alternateName":"Zenglide AI","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 11, macOS (test version), Linux (test version)","description":"A free, open source AI voice assistant that uses your computer for you.","url":"https://zen-ai-frontier.github.io/zenglide/","image":"https://zen-ai-frontier.github.io/zenglide/files/share.jpg","downloadUrl":"https://github.com/zen-ai-frontier/zenglide/releases/latest","license":"https://opensource.org/license/mit","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":"https://github.com/zen-ai-frontier/zenglide"}
+</script>
+</head>
+<body>
+<a class="skip" href="#say">Skip to the page</a>
+
+<a class="pill dock" id="dock" href="#get">Download</a>
+
+<header class="night" id="top">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <canvas id="field" aria-hidden="true"></canvas>
+  <nav aria-label="Main">
+    <a class="brand" href="#top"><img src="files/icon.svg" alt="" width="34" height="34">Zenglide</a>
+    <a class="plain" href="https://github.com/zen-ai-frontier/zenglide">Code on GitHub</a>
+    <a class="pill" href="#get">Download</a>
+  </nav>
+
+  <div class="open">
+    <div>
+      <h1>An AI that uses your computer for you.</h1>
+      <p class="lead">You just talk. Go on, tell this one something.</p>
+    </div>
+    <div class="slot" id="slot" aria-hidden="true"></div>
+  </div>
+
+  <div class="desk" id="desk" role="group" aria-label="A drawn computer you can give orders to">
+    <form class="bar" id="bar" autocomplete="off">
+      <span class="orb"><canvas id="orb" width="160" height="160" aria-hidden="true"></canvas><img src="files/glider.svg" alt="" width="40" height="40" id="resting"></span>
+      <label class="sr" for="ask">Tell this computer what to do</label>
+      <input id="ask" name="ask" type="text" maxlength="160" placeholder="Tell it what to do" enterkeyhint="go">
+      <button class="go mic" type="button" id="mic" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span class="sr">Speak</span></button>
+      <button class="go" type="submit" id="go"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path class="arrow" d="M12 19V5M6 11l6-6 6 6"/><rect class="halt" x="7" y="7" width="10" height="10" rx="2"/></svg><span class="sr" id="goname">Do it</span></button>
+    </form>
+    <div class="tries" role="group" aria-label="Things to try">
+      <button type="button" data-try>Order my usual pizza, no olives</button>
+      <button type="button" data-try>Open my history assignment and start it</button>
+      <button type="button" data-try>What matters in my inbox?</button>
+      <button type="button" data-try="I have an idea: an app that tracks my gym days">I have an idea for an app</button>
+    </div>
+    <section class="win" aria-label="The drawn screen"><h2 id="title">Corner Kitchen</h2><div class="screen" id="screen"></div></section>
+    <div class="side"><p class="reply" id="reply" role="status" aria-live="polite"></p><ol id="log"></ol></div>
+    <img class="glider" id="glider" src="files/glider.svg" alt="" width="46" height="46">
+  </div>
+</header>
+
+<main>
+  <section class="flight" id="flight" aria-label="Four jobs, done while you scroll">
+    <div class="stage" id="stage">
+      <canvas id="ground" aria-hidden="true"></canvas>
+      <canvas id="flyer" aria-hidden="true"></canvas>
+      <div class="space" id="space" aria-hidden="true"></div>
+      <ol class="lines" id="lines">
+        <li>“Close every tab about shoes.”</li>
+        <li>“Put the invoices in their folder.”</li>
+        <li>“One shawarma, no pickles.”</li>
+        <li>“Read the sheet and start my essay.”</li>
+        <li>You talked. It did the rest.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="words wrap" id="say">
+    <h2>Things people do all day, said out loud.</h2>
+    <div class="spread">
+      <dl id="uses">
+        <div data-pic="rome"><dt><img src="files/rome.webp" alt="" width="64" height="72" loading="lazy">School</dt><dd><button type="button" data-try>“Open my history assignment, read the attachment and start a draft.”</button></dd></div>
+        <div data-pic="shawarma"><dt><img src="files/shawarma.webp" alt="" width="64" height="72" loading="lazy">Dinner</dt><dd><button type="button" data-try>“Order two shawarmas without pickles.”</button></dd></div>
+        <div data-pic="desk"><dt><img src="files/desk.webp" alt="" width="64" height="72" loading="lazy">Email</dt><dd><button type="button" data-try>“Tell Sara I’m coming on Thursday.”</button></dd></div>
+        <div data-pic="shapes"><dt><img src="files/shapes.webp" alt="" width="64" height="72" loading="lazy">An idea in the car</dt><dd><button type="button" data-try>“I have an idea for a game about a lost robot.”</button></dd></div>
+        <div data-pic="leaf"><dt><img src="files/leaf.webp" alt="" width="64" height="72" loading="lazy">A page you don’t get</dt><dd>“Explain this to me like I’m new to it.”</dd></div>
+        <div data-pic="hours"><dt><img src="files/hours.webp" alt="" width="64" height="72" loading="lazy">Deadlines</dt><dd>“What’s due this week? Remind me a day before.”</dd></div>
+      </dl>
+      <div class="hex" id="hex" aria-hidden="true"><div class="face"></div><div class="face back"></div></div>
+    </div>
+    <p class="after">Press one of the first four to see it happen. <a href="https://github.com/zen-ai-frontier/zenglide/blob/main/docs/GUIDE.md#what-to-say">Everything you can say</a></p>
+  </section>
+
+  <section class="early" id="early">
+    <div class="wrap">
+      <h2>It starts before you finish talking.</h2>
+      <p>The first part of your sentence is already being done while you say the rest. You can keep working in another window meanwhile.</p>
+      <div class="track" id="track" role="img" aria-label="You say: open my history assignment, order the usual, and tell Sara I’m late. Each job starts as soon as its part has been said.">
+        <p class="spoken"><span>Open my assignment,</span> <span>order the usual pizza,</span> <span>and tell Sara I’m late.</span></p>
+        <div class="job"><b>Opening Classroom</b></div>
+        <div class="job"><b>Filling the basket</b></div>
+        <div class="job"><b>Writing to Sara</b></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="trust wrap" id="trust">
+    <div>
+      <h2>It asks before it does anything you’d regret.</h2>
+      <p>By default it stops and asks before it pays, sends, deletes, installs or runs something.</p>
+      <ul>
+        <li><b>Paying and deleting need a real click.</b> A voice in the room can’t do it.</li>
+        <li><b>Esc stops it at once.</b> Deleted files go to the bin, and “put them back” works.</li>
+        <li><b>Private stays private.</b> Name an app and Zenglide never looks at it.</li>
+        <li><b>There’s no Zenglide server and no tracking.</b> What you say, and the text of the window it’s working in, go to the AI you picked. <a href="https://github.com/zen-ai-frontier/zenglide/blob/main/PRIVACY.md">What leaves your computer</a></li>
+      </ul>
+      <p class="small">These are rules in code around an AI, and they can miss things. Don’t leave it alone with anything you can’t undo.</p>
+    </div>
+    <div class="ask" id="asking">
+      <p class="q">Send this to Sara?</p>
+      <blockquote>I’m running ten minutes late. Order without me.</blockquote>
+      <div class="two"><button type="button" class="no">No</button><button type="button" class="yes">Allow</button></div>
+      <p class="said" role="status" aria-live="polite">No answer means no.</p>
+    </div>
+  </section>
+
+  <section class="cost wrap" id="cost">
+    <div class="hexpic" aria-hidden="true"></div>
+    <div class="cols">
+      <h2>Zenglide is free. The AI behind it usually isn’t.</h2>
+      <p>You bring your own AI: a ChatGPT plan, or a key from OpenRouter, OpenAI, Claude, Gemini, Grok or DeepSeek. With OpenRouter, a simple step cost well under a tenth of a cent in a small test, and you can set a limit.</p>
+      <p>Listening and speaking can be free. After one download they happen on your own computer, whatever AI you use. So does waking it up with “Hey Zen” or two claps.</p>
+      <p>It’s new. Windows is tested on Windows 11, on one PC. Mac and Linux are test versions that hardly anyone has used yet. So far only OpenRouter has been used for real. The other AIs pass tests against pretend copies.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="dawn" id="get">
+  <div class="wrap">
+    <h2>Get it on your computer.</h2>
+    <p class="phone" id="phone" hidden>Zenglide runs on computers, not on phones yet. <button type="button" id="send">Send this page to your computer</button> <span id="sent" role="status"></span></p>
+    <ul class="get" id="systems">
+      <li data-os="windows"><h3>Windows</h3><p>Unzip it and open Zenglide.exe. There’s no installer.</p><a class="pill" href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide.zip">Download for Windows</a>
+        <details><summary>Windows shows a warning</summary><p>That’s expected. Zenglide is new and not signed yet, so Windows doesn’t know it. <a href="https://github.com/zen-ai-frontier/zenglide/blob/main/docs/GUIDE.md#the-windows-warning">What to do, and how to check your download</a></p></details></li>
+      <li data-os="mac"><h3>Mac <small>test version</small></h3><p>Drag it into Applications and open it.</p><a class="pill" href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide-Mac-Apple-silicon.zip">Download for Apple chips</a> <a href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide-Mac-Intel.zip">For Intel Macs</a>
+        <details><summary>The Mac says it can’t check it</summary><p>That’s expected. Zenglide isn’t registered with Apple yet. To open it anyway, go to System Settings, Privacy &amp; Security, and choose Open Anyway. Then switch on Accessibility, Screen Recording and the microphone for it.</p></details></li>
+      <li data-os="linux"><h3>Linux <small>test version</small></h3><p>Unpack it and start Zenglide.</p><a class="pill" href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide-Linux-x64.tar.gz">Download for Linux</a>
+        <details><summary>Which desktops work</summary><p>Working in your apps needs an X11 desktop. On Wayland it can only talk, research and handle files.</p></details></li>
+    </ul>
+    <p class="last">Open source, MIT licence. <a href="https://github.com/zen-ai-frontier/zenglide">Read the code</a> or <a href="https://github.com/zen-ai-frontier/zenglide/issues/new/choose">tell us what broke</a>.</p>
+    <p class="fine">Made by Zen. Parts come from Freefall, © 2026 Freefall contributors. Zenglide is an independent project and isn’t made or endorsed by OpenAI, Anthropic, OpenRouter, Microsoft, Apple, Google or the other companies named here. This page sets no cookies. <span id="micnote" hidden>If you use the microphone here, your browser turns your voice into text, and some browsers send the sound to their maker for that.</span></p>
+  </div>
+</footer>
+<script src="scene.js" defer></script>
+<script src="flight.js" defer></script>
+<script src="site.js" defer></script>
+</body>
+</html>
