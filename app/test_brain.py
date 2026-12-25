@@ -323,7 +323,7 @@ class Asking(Kept):
         inner = control(name="Terminal 1, bash")
         inner.kind,inner.value,inner.writable,inner.password = "textbox",None,True,False
         ways = [({"do":"key","keys":k},plain,"consolewindowclass") for k in ("enter","return","ctrl+m","ctrl+j","shift+enter","ctrl+v","shift+insert","ctrl+shift+v","f3","alt+enter",
-                "ctrl+shift+m","win+v","win+enter","alt+space","alt+insert")]
+                "ctrl+shift+m","win+v","win+enter","ctrl+enter","alt+space","alt+insert")]
         ways += [({"do":"type","text":"","enter":True},plain,"consolewindowclass"),({"do":"type","text":"\n"},plain,"consolewindowclass"),({"do":"type","text":"  ","enter":True},inner,"chrome_widgetwin_1")]
         ways += [({"do":"key","keys":"enter"},inner,"chrome_widgetwin_1"),({"do":"click","id":0,"button":"right"},plain,"cascadia_hosting_window_class"),
                  ({"do":"key","keys":"enter"},plain,"org.wezfurlong.wezterm")]
@@ -354,6 +354,13 @@ class Asking(Kept):
     def test_terminals_that_look_like_a_web_page(self):
         for name,yes in (("Hyper.exe",True),("Tabby.exe",True),("Warp.exe",True),("chrome.exe",False),("HyperOffice.exe",False),("rioter.exe",False)):
             self.assertEqual(bool(A.WEB_CONSOLES.search(name)),yes,name)
+            a = self.agent("write my note","never",True)
+            with patch.object(A.H,"kind",return_value="chrome_widgetwin_1"),patch.object(A.H,"program",return_value="C:\\x\\"+name):
+                a.window = 5
+                self.assertEqual(a.commands(5),yes)
+                if yes:                         # The question and the refusal cover the same windows.
+                    with self.assertRaises(ValueError):
+                        a.shell("rm x")
 
     @unittest.skipUnless(sys.platform=="darwin","Only a Mac has these")
     def test_checks_see_what_a_mac_really_presses(self):

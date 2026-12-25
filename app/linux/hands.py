@@ -69,6 +69,10 @@ def shell(pid):
     return found
 
 
+def inner_shell(h):
+    return not browser(h) and shell(owner(h))
+
+
 def kind(h):
     kinds = x.prop(h,"_NET_WM_WINDOW_TYPE")
     if kinds and kinds[0]==x.atom("_NET_WM_WINDOW_TYPE_DOCK"):
@@ -76,7 +80,7 @@ def kind(h):
     if kinds and kinds[0]==x.atom("_NET_WM_WINDOW_TYPE_DESKTOP"):
         return "progman"
     name = called(h)
-    return "windows.ui.core.corewindow" if STARTERS.search(name) else "consolewindowclass" if TERMINALS.search(name) or not browser(h) and shell(owner(h)) else "cabinetwclass" if FILERS.search(name) else name
+    return "windows.ui.core.corewindow" if STARTERS.search(name) else "consolewindowclass" if TERMINALS.search(name) else "cabinetwclass" if FILERS.search(name) else name
 
 
 def owner(h):

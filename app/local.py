@@ -325,7 +325,7 @@ def serve():
         else:
             kept.append(c.create_string_buffer(value))
             P.from_buffer(config,at).value = c.addressof(kept[-1])
-    cores = max(2,min(6,(os.cpu_count() or 4)//2))
+    cores = max(2,min(3,(os.cpu_count() or 4)//2))      # Six are hardly faster and use twice the power, and in a room with talk this runs a lot.
     for at,value in ((0,16000),(4,80),(8,b"encoder.int8.onnx"),(16,b"decoder.int8.onnx"),(24,b"joiner.int8.onnx"),(104,b"tokens.txt"),(112,cores),
                      (120,b"cpu"),(128,b"nemo_transducer"),(544,b"greedy_search")):
         put(at,value)

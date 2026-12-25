@@ -262,6 +262,10 @@ class ByWhatItIs(unittest.TestCase):
         try:
             time.sleep(.3); hands.shells.clear()
             self.assertEqual((before,hands.shell(me)),(False,True))
+            box = lambda kind:Mock(kind=kind)
+            with patch.object(hands,"kind",return_value="cabinetwclass"),patch.object(hands,"owner",return_value=me),patch.object(hands,"browser",return_value=""),patch.object(hands,"program",return_value="/usr/bin/dolphin"):
+                self.assertTrue(A.Agent.commands(5) and A.Agent.commands(5,box("document")))
+                self.assertFalse(A.Agent.commands(5,box("textbox")) or A.Agent.commands(5,box("item")))
         finally:
             p.kill(); p.wait()
 

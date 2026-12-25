@@ -742,7 +742,7 @@ class Agent:
         self.waited = 0.                # seconds spent only waiting
         self.idle = self.ticks = 0      # waits in a row
         self.idled = False              # this reply did nothing but wait
-        self.cleared = set()            # AIs that may get work in this request
+        self.cleared = {}               # AIs that may get work in this request, with the notes there were when they got it
         self.crew,self.met = {},{}      # AIs that have a job now, and all that had one in this request
         self.home = None                # the window being waited on, whatever the user does meanwhile
         self.stretch = 0.
@@ -1324,12 +1324,14 @@ class Agent:
 
     slow_yes = False            # the last yes took a while, so the screen may have moved on
 
-    def permit(self,kind,what,strong=False):
-        """Go on only with the user's yes, when their settings want one. Raises No otherwise."""
+    def permit(self,kind,what,strong=False,whole=""):
+        """Go on only with the user's yes, when their settings want one. Raises No otherwise.
+
+        whole is all of it when what shows only the start, so that a yes counts for nothing else."""
         self.slow_yes = False
         if self.level=="never" or self.level=="matters" and kind=="step" or self.passed>=(2 if strong else 1):
             return
-        key = kind,what
+        key = kind,whole or what
         if key in self.granted:
             return
         if key in self.denied:
@@ -1401,8 +1403,21 @@ class Agent:
         front = u.GetForegroundWindow() or 0
         if box is not None and re.search(r"\bterminal\b",str(box.name),re.I):
             return True
-        return any(H.kind(h) in CONSOLES or isinstance(h,int) and WEB_CONSOLES.search(os.path.basename(H.program(h) or ""))
-                   or H.kind(h)=="#32770" and u.GetDlgItem(w.HWND(h),12298) for h in {self.window or 0,front,spot} if h)
+        return any(self.commands(h,box) for h in {self.window or 0,front,spot} if h)
+
+    @staticmethod
+    def commands(h,box=None):
+        """This window takes commands: a terminal, one drawn like a web page, or the Run window (12298 is its box, in every language)."""
+        kind = H.kind(h)
+        if kind in CONSOLES or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298):
+            return True
+        if not isinstance(h,int):
+            return False
+        if WEB_CONSOLES.search(os.path.basename(H.program(h) or "")):
+            return True
+        # A file manager or an editor with a terminal inside, on Linux. Its ordinary boxes and lists stay ordinary.
+        inner = getattr(H,"inner_shell",None)
+        return bool(inner and not (box is not None and box.kind in ("textbox","button","item","row","treeitem","menuitem","link","checkbox","radio","tab","combobox")) and inner(h))
 
     def fly(self,x,y):
         """Send the blue pointer and let it nearly land before acting."""
@@ -2833,9 +2848,7 @@ class Agent:
         inner = box is not None and re.search(r"\bterminal\b",str(box.name),re.I)         # the one inside a code editor
         for h in {self.window or 0,front,spot}:
             kind = H.kind(h) if h else ""
-            # 12298 is the box of the Run window, in every language.
-            if not asked and (inner or kind in CONSOLES
-                              or kind=="#32770" and u.GetDlgItem(w.HWND(h),12298)):
+            if not asked and (inner or h and self.commands(h,box)):
                 raise ValueError("That is a place for typing commands, and the user did not ask for one")
             if text and (kind in FILES or kind in H.SHELL or kind in ("#32770","windows.ui.core.corewindow")) and safe.command(text,self.words):
                 raise ValueError("Entered there, that would start a program the user did not name")
@@ -2893,7 +2906,7 @@ class Agent:
                 self.guard(live.name[:70])      # A key on a button is a press of that button.
                 if H.kind(self.window or 0) in FILES and live.kind in ("button","menuitem"):
                     self.verb(live.name)
-            elif plainly.startswith("ctrl"):
+            elif plainly.startswith("ctrl") and not asked:         # In a command window it sends nothing to anybody.
                 self.guard("Send")
             if H.kind(self.window or 0) in FILES and not (live and live.kind in ("textbox","button","link","menuitem","checkbox","radio")):
                 # Enter opens what is selected, and Windows does not always say that the file has the cursor.
