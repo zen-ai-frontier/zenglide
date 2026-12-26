@@ -84,15 +84,19 @@ def program(name):
 KEYS = {"GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","NPM_TOKEN","NODE_AUTH_TOKEN","SSH_AUTH_SOCK","GIT_ASKPASS","SSH_ASKPASS","TWINE_PASSWORD","PYPI_TOKEN","CARGO_REGISTRY_TOKEN","NPM_CONFIG_USERCONFIG"}
 
 
+SECRETS = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|ACCESS_KEY|PRIVATE_KEY|^(?:AWS|AZURE|GOOGLE|GCP|CLOUDFLARE|VERCEL|NETLIFY|HEROKU)_",re.I)     # Only what these two sign in with themselves goes along.
+
+
 def surroundings():
     """What it is started with: nothing of ours, and not the marks of another Claude Code that started us."""
     env = getattr(system,"outside",lambda:dict(os.environ))()
-    env = {k:v for k,v in env.items() if not k.startswith(("ZENGLIDE_","CLAUDECODE","CLAUDE_CODE_","TCL_LIBRARY","TK_LIBRARY","_MEI","_PYI")) and k.upper() not in KEYS}
+    env = {k:v for k,v in env.items() if not k.startswith(("ZENGLIDE_","CLAUDECODE","CLAUDE_CODE_","TCL_LIBRARY","TK_LIBRARY","_MEI","_PYI")) and k.upper() not in KEYS
+           and not (SECRETS.search(k) and not k.upper().startswith(("ANTHROPIC_","OPENAI_","CODEX_")))}
     # Nothing is published from here, however the command is written: git, gh and npm find none of the user's sign-ins.
     none = str(notes.FILE.parent/"signed out")
     n = int(env.get("GIT_CONFIG_COUNT") or 0) if str(env.get("GIT_CONFIG_COUNT") or 0).isdigit() else 0
     return {**env,"GIT_CONFIG_COUNT":str(n+1),f"GIT_CONFIG_KEY_{n}":"credential.helper",f"GIT_CONFIG_VALUE_{n}":"","GIT_TERMINAL_PROMPT":"0","GCM_INTERACTIVE":"never",
-            "GIT_SSH_COMMAND":"ssh -o BatchMode=yes -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile=none","GH_CONFIG_DIR":none,"NPM_CONFIG_USERCONFIG":none+".npmrc"}
+            "GIT_SSH_COMMAND":"ssh -F none -o BatchMode=yes -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile=none","GH_CONFIG_DIR":none,"NPM_CONFIG_USERCONFIG":none+".npmrc"}
 
 
 class Claude:

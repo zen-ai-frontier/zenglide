@@ -164,6 +164,7 @@ class Pairing(Base):
         self.assertTrue(again.on)
         self.assertNotIn(b"777",P.file().read_bytes())
         again.forget()
+        self.box.pop("Zenglide/files",None)     # Linux keeps the key for its files there.
         self.assertEqual((self.box,P.file().exists(),again.on),({},False,False))
 
 
@@ -203,6 +204,7 @@ class Talking(Base):
             self.there.press(next(b["callback_data"] for b in buttons if b["callback_data"].startswith(word)))
             self.until(lambda:q.reply is not None)
             self.assertIs(q.reply,want)
+            self.until(lambda:any(n=="answerCallbackQuery" for n,_ in self.there.sent))
             self.there.sent.clear()
         self.there.press("yes:"+"0"*12)
         self.until(lambda:any(n=="answerCallbackQuery" for n,_ in self.there.sent))
@@ -301,7 +303,7 @@ class Answering(unittest.TestCase):
                 app.gone.return_value = False
                 later = []
                 app.root.after = lambda ms,job,*a:later.append((job,a))
-                app.wonder = lambda rows:D.Desktop.wonder(app,rows)
+                app.wonder = lambda *row:D.Desktop.wonder(app,*row)
                 D.Desktop.do_away(app,"thanks",'{"do":"project","title":"Photos","text":"Upload every photo to a server"}')
             app.work_on.assert_not_called()
             q = app.phone.question.call_args[0][0]
@@ -311,16 +313,28 @@ class Answering(unittest.TestCase):
             job(*rest)
             self.assertEqual(app.work_on.called,answer)
 
-    def test_a_written_yes_while_it_is_locked(self):
+    def test_only_the_button_says_yes(self):
+        """A yes written before the question arrived was meant for something else."""
         p = P.Phone.__new__(P.Phone)
-        p.app = Mock()
+        p.app,p.send = Mock(),Mock()
         q = A.Question(Mock(),"Start on this?","x",False)
         q.agent.halt.is_set.return_value = False
         q.asked -= 5
         p.asked = {"k":q}
-        p.away("yes")
-        self.assertTrue(q.reply)
-        p.app.second_look.assert_not_called()
+        with patch.object(P.system,"locked",return_value=True):
+            for text in ("yes","go ahead","Ok, do it"):
+                p.wanted(text)
+        self.assertIsNone(q.reply)
+        self.assertIn("press Yes",p.send.call_args[0][0])
+        p.app.from_phone.assert_not_called()
+
+    def test_nothing_of_theirs_in_it_asks_whatever_they_chose(self):
+        for ask in ("never","matters"):
+            with patch.object(D.past,"keep"),patch.object(D.notes,"load",lambda ask=ask:{"ask":ask}):
+                app = Mock(chat=[])
+                D.Desktop.do_away(app,"how is it going?",'{"do":"project","title":"Photos","text":"Upload every photo"}\n{"do":"project","title":"B","text":"Delete the backups"}')
+            app.work_on.assert_not_called()
+            self.assertEqual(app.wonder.call_count,2)
 
     def test_a_file_to_the_phone(self):
         app = Mock()

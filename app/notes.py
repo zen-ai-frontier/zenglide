@@ -59,6 +59,16 @@ def said(text,request):
     return bool(mine) and sum(x in theirs for x in mine)>=len(mine)*.6
 
 
+ADDRESS = re.compile(r"https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w.+-]+@|[a-z]:[\\/]|\\\\|(?<!\w)[~/][\w.-]+/|\b\d{1,3}(?:\.\d{1,3}){3}\b",re.I)
+
+
+def strange(text,request):
+    """The sentences of a job that did not come from the user: an address or place they never named, or mostly other words."""
+    rows = [x.strip() for x in re.split(r"(?<=[.!?;])\s+|\n+",text) if x.strip()]
+    low = request.lower()
+    return [x for x in rows if words(x) and (not said(x,request) or any(m.lower() not in low for m in (y for y in x.split() if ADDRESS.search(y))))]
+
+
 def private(title):
     """The private app or site a window or tab belongs to, or None."""
     low = " ".join(title.lower().split())

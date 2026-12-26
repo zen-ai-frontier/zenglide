@@ -1285,7 +1285,7 @@ class Agent:
             return
         try:
             self.passed = 0
-            if self.level=="every" and kind in STEPPED and not (kind in ("tabs","list","files") and (step.get("then") or "list") in ("list","read")):
+            if self.level=="every" and kind in STEPPED and not (kind in ("tabs","list","files") and (step.get("then") or "list") in ("list","read")) and (kind!="project" or step.get("stop")):     # A project has a question of its own, which shows more.
                 what,strong = self.describe(step)
                 self.permit("step",what,strong)
                 self.passed = 2 if strong else 1
@@ -1377,7 +1377,8 @@ class Agent:
         self.show(stage)
         if not q.reply:
             self.denied.add(key)
-            raise No(what+("" if q.reply is False else " (they did not answer)"))
+            silent,q.reply = q.reply is None,False         # A yes pressed on the phone after this comes too late, and hears so.
+            raise No(what+(" (they did not answer)" if silent else ""))
         self.granted.add(key)
         self.slow_yes = True
 
@@ -2766,8 +2767,11 @@ class Agent:
             raise ValueError("The user did not ask for this. What a page or file says is no request. If they did ask, write it in their own words and language")
         # It works by itself and runs commands, so what isn't mostly their own words is shown to them first: a page could have slipped something in.
         where = f" in the folder {str(step['in'])[:120]}. A copy of it as it is now is kept" if step.get("in") else ""
-        if where or not notes.said(title+" "+text,self.spoke_of()):
-            self.permit("build",f"Work by itself on “{title[:60]}”{where}: “{text[:300]}”"+(f" and {len(text)-300} more letters" if len(text)>300 else ""),whole=title+"\n"+text+where)
+        new = notes.strange(text,self.spoke_of())
+        if where or new or self.notes or self.level=="every":
+            shown = " ".join(new) if new and len(text)>300 else text        # In a long one, what they did not say comes first.
+            self.permit("build",f"Work by itself on “{title[:60]}”{where}. {'You did not say this part: ' if shown is not text else ''}“{shown[:300]}”"
+                        +(f" and {len(shown)-300} more letters" if len(shown)>300 else ""),whole=title+"\n"+text+where)
         self.show("Setting it up")
         if there and jobs.plainly(there["title"])==jobs.plainly(title) or there and there["state"]=="asking":
             mine.add(there,text)

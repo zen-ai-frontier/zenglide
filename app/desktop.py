@@ -628,8 +628,8 @@ class Desktop:
                         there = self.projects.find(title)
                         if there:
                             self.projects.stop(there)
-                    elif notes.load()["ask"]!="never" and not notes.said(title+" "+text,own):
-                        unsure.append((title,text))     # Not mostly their own words, so they see it first.
+                    elif notes.load()["ask"]!="never" and notes.strange(text,own) or not past.words(own)&past.words(title+" "+text):
+                        unsure.append((title,text))     # Not all theirs, so they see it first. With nothing of theirs in it, whatever they chose.
                         continue
                     else:
                         self.work_on(title,text)
@@ -637,13 +637,13 @@ class Desktop:
             except (ValueError,OSError,RuntimeError) as exc:
                 said.append(str(exc) if type(exc) is ValueError else "Something in that didn't work.")
         if unsure:
-            said = ["I only need your yes first."] if not did else [*said,"One thing needs your yes first."]
+            said = ["I only need your yes first."] if not did else [*said,"The rest needs your yes first."]
         words = " ".join(x for x in said if x) or ("Done." if did else "I didn't get that. Could you put it another way?")
         self.phone.send(words)
         self.chat = [*self.chat[-11:],(asked[:1500],words[:1200])]
         POOL.submit(past.keep,asked,words,did)
-        if unsure:
-            self.wonder(unsure)
+        for title,text in unsure:
+            self.wonder(title,text)         # One question each, with all of it.
 
     def work_on(self,title,text):
         there = self.projects.find(title) if title else None
@@ -652,9 +652,9 @@ class Desktop:
         else:
             self.projects.begin(title,text)
 
-    def wonder(self,rows):
+    def wonder(self,title,text):
         """Asks on the phone before something is worked on that they did not say in these words."""
-        q = Question(SimpleNamespace(halt=threading.Event()),TITLES["build"],"\n\n".join(f"Work by itself on “{title}”: {text}" for title,text in rows)[:3500],False)
+        q = Question(SimpleNamespace(halt=threading.Event()),TITLES["build"],f"Work by itself on “{title}”: {text}",False)
         self.phone.question(q)
         def look(left=600):
             if self.gone():
@@ -666,8 +666,7 @@ class Desktop:
                 q.reply = False
                 return
             try:
-                for title,text in rows:
-                    self.work_on(title,text)
+                self.work_on(title,text)
                 self.phone.send("It's being worked on.")
             except (ValueError,OSError,RuntimeError) as exc:
                 self.phone.send(str(exc) if type(exc) is ValueError else "That didn't work.")

@@ -66,6 +66,9 @@ def call(token,method,fields=None,file=None,timeout=30,held=None):
         conn.close()
 
 
+ALLOW = re.compile(r"\W*(?:(?:yes|ok|okay|sure)\W+)?(?:please\W+)?(?:allow(?: it| that)?|go ahead|do it)\W*(?:please)?\W*",re.I)
+
+
 def pieces(text):
     """A long answer in several messages, cut between lines or words."""
     text,out = text.strip(),[]
@@ -266,6 +269,8 @@ class Phone:
             self.picture()
         elif word=="/stop":
             self.app.post(lambda:self.halt())
+        elif (manners.YES.fullmatch(text) or ALLOW.fullmatch(text)) and any(q.reply is None and not q.agent.halt.is_set() for q in self.asked.values()):
+            self.send("To allow it, press Yes under the question.")     # A written yes may have been meant for something before it.
         elif system.locked():
             threading.Thread(target=self.away,args=(text,),daemon=True).start()
         else:
@@ -304,12 +309,6 @@ class Phone:
 
     def away(self,text):
         """The computer is locked. What needs no screen can still be done."""
-        for q in self.asked.values():
-            if q.reply is None and not q.agent.halt.is_set():
-                if manners.YES.fullmatch(text) and not q.strong:
-                    q.reply = True          # In their own chat, a bare yes can only be theirs.
-                if q.reply or q.heard(text):
-                    return
         try:
             got = self.app.second_look(AWAY,time.strftime("Now: %A %d %B %Y, %H:%M\n")+self.app.projects.brief()+"\n".join(self.app.projects.details(p)[:1500] for p in self.app.projects.all[-4:])+f"\n\nThey write: {text}")
         except Exception as exc:
@@ -363,7 +362,7 @@ class Phone:
     def question(self,q):
         """Zenglide wants a yes, and the user is not at the screen."""
         key = secrets.token_hex(6)
-        self.asked = {key:q}
+        self.asked = {**{k:v for k,v in self.asked.items() if v.reply is None and not v.agent.halt.is_set() and time.monotonic()-v.asked<900},key:q}
         self.send(f"{q.title}\n{q.detail}",[("Yes","yes:"+key),("No","no:"+key)])
 
     def news(self,p,text):
