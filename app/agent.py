@@ -1352,10 +1352,10 @@ class Agent:
 
     slow_yes = False            # the last yes took a while, so the screen may have moved on
 
-    def permit(self,kind,what,strong=False,whole=""):
+    def permit(self,kind,what,strong=False,whole="",cut=False):
         """Go on only with the user's yes, when their settings want one. Raises No otherwise.
 
-        whole is all of it when what shows only the start, so that a yes counts for nothing else."""
+        whole is all of it when what shows only the start, so that a yes counts for nothing else. cut: it does show only a part, so all of it is put next to the question."""
         self.slow_yes = False
         if self.level=="never" or self.level=="matters" and kind=="step" or self.passed>=(2 if strong else 1):
             return
@@ -1366,9 +1366,9 @@ class Agent:
             raise No(what)
         q = self.question = Question(self,TITLES[kind],what,strong)
         stage,began = self.stage,time.monotonic()
-        if whole and whole.split("\n",1)[-1] not in what:
+        if cut:
             q.whole = whole         # Nobody says yes to what they could not read.
-            self.app.post(lambda:self.app.overlay.answers.show(whole[:20000],"All of it",pinned=True))
+            self.app.post(lambda:self.app.overlay.answers.show(whole,"All of it",pinned=True))
         self.show("Waiting for your OK")
         self.app.post(lambda:self.app.ask(q))
         try:
@@ -2756,6 +2756,9 @@ class Agent:
 
     def do_project(self,step):
         mine,title,text = self.app.projects,str(step.get("title") or step.get("name") or ""),str(step.get("text") or "").strip()
+        title = " ".join(title.split())[:60]
+        if len(text)>12000:
+            raise ValueError("That is too long to show to the user first. Keep it under 12000 letters")
         if self.hearing and not step.get("stop"):
             self.held = self.held or time.monotonic()
             if time.monotonic()-self.held<7:
@@ -2775,7 +2778,7 @@ class Agent:
         if where or new or self.notes or self.level=="every":
             shown = " ".join(new) if new and len(text)>300 else text        # In a long one, what they did not say comes first.
             self.permit("build",f"Work by itself on “{title[:60]}”{where}. {'You did not say this part: ' if shown is not text else ''}“{shown[:300]}”"
-                        +(f" and {len(shown)-300} more letters" if len(shown)>300 else ""),whole=title+"\n"+text+where)
+                        +(f" and {len(shown)-300} more letters" if len(shown)>300 else ""),whole=title+where+"\n"+text,cut=shown is not text or len(shown)>300)
         self.show("Setting it up")
         if there and jobs.plainly(there["title"])==jobs.plainly(title) or there and there["state"]=="asking":
             mine.add(there,text)

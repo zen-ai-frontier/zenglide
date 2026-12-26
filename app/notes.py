@@ -59,7 +59,7 @@ def said(text,request):
     return bool(mine) and sum(x in theirs for x in mine)>=len(mine)*.6
 
 
-ADDRESS = re.compile(r"https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w.+-]+@|[a-z]:[\\/]|\\\\|\\|(?<![\w<])[~/%$][a-z.~/]|\b\d{1,3}(?:\.\d{1,3}){3}\b",re.I)
+ADDRESS = re.compile(r"https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w.+-]+@|[a-z]:[\\/]|\\\\|\\|(?<!\w)(?:[~/][\w.~/-]|[%$][a-z_{])|\b\d{1,3}(?:\.\d{1,3}){3}\b",re.I)
 
 
 def strange(text,request,most=2):
@@ -68,7 +68,7 @@ def strange(text,request,most=2):
     clean = lambda x:x.lower().strip(".,;:!?()[]{}\"'“”‘’<>")
     known,told = {clean(x) for x in request.split()},matter(request)
     rows = [x.strip() for x in re.split(r"(?<=[.!?;])\s+|\n+",text) if x.strip()]
-    return [x for x in rows if words(x) and (not said(x,request) or len(matter(x)-told)>most or any(ADDRESS.search(y) and clean(y) not in known for y in x.split()))]
+    return [x for x in rows if words(x) and (not said(x,request) or len(matter(x)-told)>most or any(ADDRESS.search(y) and clean(y) not in known for y in re.sub(r"</[a-z][a-z0-9]*>"," ",x,flags=re.I).split()))]
 
 
 def private(title):

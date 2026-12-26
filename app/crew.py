@@ -264,7 +264,7 @@ def send(a,name,text,where="",more=False,chat=""):
     # An earlier yes covers only what had been read by then.
     seen = {n for n in a.notes if not n.startswith(PUBLIC)}
     if not spoken(name,a.words) and name not in a.cleared or seen-a.cleared.get(name,set()):
-        a.permit("send",f"“{text[:260]}”{f' and {len(text)-260} more letters' if len(text)>260 else ''} to {name}",whole=text)
+        a.permit("send",f"“{text[:260]}”{f' and {len(text)-260} more letters' if len(text)>260 else ''} to {name}",whole=text,cut=len(text)>260)
     a.cleared[name] = a.cleared.get(name,set())|seen
     if not chat and not more and PLACE.search(a.words):
         raise ValueError("The user named a chat, folder or project. If this belongs in it, write it again with \"chat\" and its name. If they want a new one, \"chat\":\"new\"")
