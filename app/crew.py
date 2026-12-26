@@ -184,6 +184,9 @@ FOLD = re.compile(r"\b(?:the|my|a|chat|conversation|thread|folder|project|sessio
 PLACE = re.compile(r"\b(?:in(?:to|side)?|under|from|to(?=(?:\s+\w+){1,5}\s+(?:folder|chat|conversation|thread)\b)(?!\s+(?:plan|make|build|name|start|write|do|create)\b))\s+(?:(?:the|my|our|that|this|its|a|existing|same|open|current)\s+)*(?:(?:\w+\s+){0,4}(?:folder|project|chat|conversation|thread|session)|(?:folder|project))\b|\b(?:same|existing|open|current|last|old) (?:chat|conversation|thread)\b",re.I)
 
 
+DOES = re.compile(r"\W*(?:allow|always|approve|accept|agree|confirm|continue|yes|ok|run|send|submit|upgrade|buy|pay|subscribe|connect|authori[sz]e|install|enable|publish|log ?out|sign ?out|leave|clear|remove|delete)\b",re.I)
+
+
 def there(items,title):
     """The chat, project or folder of that name in the list at the side. An exact name beats one that only has the words in it."""
     plain = lambda x:" ".join(re.sub(r"[\W_]+"," ",FOLD.sub(" ",str(x))).lower().split())
@@ -191,6 +194,7 @@ def there(items,title):
     if not want:
         return None
     fit = [e for e in items if e.kind in ("link","button","item","treeitem","row","tab","text") and e.enabled and e.name and len(e.name)<160
+           and not (e.kind=="button" and (plain(e.name)!=want or DOES.match(e.name)))
            and not re.match(r"(?:more|options|delete|rename|pin|archive|share|menu|new (?:chat|session))\b",e.name.strip(),re.I)]
     exact = [e for e in fit if plain(e.name)==want]
     loose = [e for e in fit if set(want.split())<=set(plain(e.name).split()) or len(want)>5 and want in plain(e.name)]
@@ -208,6 +212,9 @@ def go_to(a,name,web,title):
         items = page(a,a.window)[2]
         found = there(items,title)
         if found:
+            if notes.private(found.name):
+                raise ValueError("That is private")
+            a.matter(" ".join(found.name.split()))
             before = H.title(a.window),page(a,a.window)[0]
             if found.off:
                 found.reveal()
@@ -219,7 +226,7 @@ def go_to(a,name,web,title):
             a.hands.pause(.4)
             return
         a.hands.pause(.5)
-    names = list(dict.fromkeys(" ".join(e.name.split())[:50] for e in items if e.kind in ("link","item","treeitem") and e.name and 2<len(e.name)<120))[:25]
+    names = list(dict.fromkeys(" ".join(e.name.split())[:50] for e in items if e.kind in ("link","item","treeitem") and e.name and 2<len(e.name)<120 and not notes.private(e.name)))[:25]
     raise ValueError(f"No chat or project called {str(title)[:60]!r} is listed in {name}. Listed there: {', '.join(names) or 'nothing'}. Pick the one that is meant, or use its search")
 
 
@@ -231,6 +238,8 @@ def read(a,name,title="",where=""):
     a.show(f"Reading {name}")
     web = str(where).lower() in ("web","browser","chrome") or not desktop(a.app.apps,name) or habits.way(name)=="web"
     go_to(a,name,web,title or "open")
+    if notes.private(H.title(a.window)):
+        raise ValueError("That is private")
     text,busy,items = page(a,a.window)
     text = sorted_out(text,[flat(e.name) for e in items if e.kind in ("button","dropdown") and len(e.name)<60])
     if len(text)<40:
@@ -273,6 +282,8 @@ def send(a,name,text,where="",more=False,chat=""):
         web = str(where).lower() in ("web","browser","chrome") or not desktop(a.app.apps,name) or habits.way(name)=="web"
         if chat:
             go_to(a,name,web,chat)
+            if notes.private(H.title(a.window)):
+                raise ValueError("That is private")
             box = ready_box(a,name,web)
         else:
             box = begin(a,name,web)

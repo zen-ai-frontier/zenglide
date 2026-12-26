@@ -139,6 +139,8 @@ def fresh(text,said):
 # "Mm-hm" and "right" mean go on. They are no reason to stop talking.
 NODS = re.compile(r"\W*(?:(?:m+ ?h+m+|mm+|h+m+|u+h+(?: ?huh)?|a+h+|o+h+|yeah|yep|yes|yup|right|ok|okay|sure|cool|nice|wow|great|good|i see|got it|true|exactly|really|interesting|"
                   r"ha(?: ?ha)+|go on|carry on|keep going|continue|mhm|aha|ja|sí|si|oui|はい|うん|嗯|好)\W*)+",re.I)
+NEWS = "(News about a project, not asked for)"      # stands where the user's words would, when nobody asked
+
 YES = re.compile(r"\W*(?:(?:yes|yeah|yep|yup|ok|okay|sure|right|mm+|m+ ?h+m+|uh[ -]?huh|mhm|sí|si|oui|ja|sim|da|evet|haan|हाँ|हां|ہاں|نعم|ايوه|да|はい|うん|是的?|对|好的?|嗯)\W*)+",re.I)
 ONLY_WAIT = re.compile(r"\W*(?:(?:no|okay|ok|hey|please|oh|zen\w*)\W+)*(?:(?:wait|hold on|hang on|hold up|one (?:second|sec|moment|minute)|quiet|be quiet|shut up|enough|that's enough|shh+)\W*)+(?:a (?:second|sec|moment|minute)|please)?\W*",re.I)
 GO_ON = re.compile(r"\W*(?:(?:okay|ok|sorry|yes|yeah|please|zen\w*|and)\W+)*(?:go on|go ahead|carry on|keep going|continue(?: (?:please|what you were saying))?|you were saying|what were you saying|finish what you were saying|what was the rest)\W*(?:please)?\W*",re.I)

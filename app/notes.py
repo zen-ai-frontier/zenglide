@@ -26,7 +26,7 @@ def choices(got):
     known = got.get("known") if isinstance(got.get("known"),dict) else {}
     aloud = got.get("aloud")
     return {"aloud":"always" if aloud is True else aloud if isinstance(aloud,str) and aloud in ALOUD else "talk","voice":got.get("voice") if got.get("voice") in VOICES else VOICES[0],
-            "ask":got.get("ask") if got.get("ask") in ASK else "never","language":got.get("language") if got.get("language") in dict(LANGUAGES) else "en",
+            "ask":got.get("ask") if got.get("ask") in ASK else "matters" if "ask" in got else "never","language":got.get("language") if got.get("language") in dict(LANGUAGES) else "en",
             "shortcut":got.get("shortcut") if isinstance(got.get("shortcut"),str) else SHORTCUT,"updates":got.get("updates") is not False,"box":spot(got.get("box")),"watch":got.get("watch") is not False,
             "door":got.get("door") is True,"ears":got.get("ears") if got.get("ears") in ("own","online") else "","wake":got.get("wake") if got.get("wake") in ("name","clap","both") else "","mine":got.get("mine") is True,"seen":str(got.get("seen") or "")[:20],"ai":got.get("ai") if isinstance(got.get("ai"),str) else "",
             "known":{str(name):{k:str(v)[:300] for k,v in one.items() if k in ("quick","careful","hears","address")} for name,one in known.items() if isinstance(one,dict)}}
@@ -38,7 +38,7 @@ def load():
         return {"about":[str(x)[:300] for x in got.get("about",[])][:MOST],"private":[str(x)[:60] for x in got.get("private",[]) if str(x).strip()],
                 **choices(got)}
     except (OSError,ValueError,AttributeError,TypeError):
-        return {"about":[],"private":[],**choices({})}
+        return {"about":[],"private":[],**choices({"ask":"matters"})}      # What they chose can't be read, so the careful way.
 
 
 def save(**new):

@@ -5,6 +5,7 @@ on:
 permissions: {contents: read}
 jobs:
   windows:
+    strategy: {fail-fast: false, matrix: {part: [0, 1, 2]}}
     runs-on: windows-latest
     timeout-minutes: 25
     defaults: {run: {working-directory: app}}
@@ -18,12 +19,13 @@ jobs:
         shell: bash
         run: |
           bad=0
-          for t in test_*.py; do
-            if timeout 240 python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1
+          n=0; for t in test_*.py; do n=$((n+1)); [ $((n%3)) = ${{ matrix.part }} ] || continue;
+            if timeout 240 python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -60 out.txt; why=$(tail -c 3500 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'); echo "::error title=$t::$why"; bad=1
               echo "::error file=app/$t::$(grep -E '^(FAIL|ERROR):|Error' out.txt | sort -u | head -12 | tr '\n' '|')"; fi
           done
           exit $bad
   linux:
+    strategy: {fail-fast: false, matrix: {part: [0, 1, 2]}}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults: {run: {working-directory: app}}
@@ -38,11 +40,12 @@ jobs:
         shell: bash
         run: |
           pulseaudio --start --exit-idle-time=-1; bad=0
-          for t in test_*.py; do
-            if timeout 240 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash -c "echo -n x | gnome-keyring-daemon --unlock --components=secrets > /dev/null; python $t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1; fi
+          n=0; for t in test_*.py; do n=$((n+1)); [ $((n%3)) = ${{ matrix.part }} ] || continue;
+            if timeout 240 xvfb-run -a -s "-screen 0 1600x1000x24" dbus-run-session -- bash -c "echo -n x | gnome-keyring-daemon --unlock --components=secrets > /dev/null; python $t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -60 out.txt; why=$(tail -c 3500 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'); echo "::error title=$t::$why"; bad=1; fi
           done
           exit $bad
   mac:
+    strategy: {fail-fast: false, matrix: {part: [0, 1, 2]}}
     runs-on: macos-15
     timeout-minutes: 25
     defaults: {run: {working-directory: app}}
@@ -55,7 +58,7 @@ jobs:
       - name: Every test, on pretend replies and sound
         run: |
           bad=0
-          for t in test_*.py; do
-            if perl -e 'alarm 240; exec @ARGV' python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -40 out.txt; bad=1; fi
+          n=0; for t in test_*.py; do n=$((n+1)); [ $((n%3)) = ${{ matrix.part }} ] || continue;
+            if perl -e 'alarm 240; exec @ARGV' python "$t" > out.txt 2>&1; then echo "ok   $t"; else echo "FAIL $t"; tail -60 out.txt; why=$(tail -c 3500 out.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}'); echo "::error title=$t::$why"; bad=1; fi
           done
           exit $bad

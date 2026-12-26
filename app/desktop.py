@@ -4,7 +4,9 @@ import queue
 import re
 import time
 import tkinter as tk
+import threading
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 from connection import Session
 import door
@@ -12,7 +14,7 @@ from panel import Panel
 from voice import Voice
 from ears import off
 from spoken import is_stop
-from agent import MODEL,Agent
+from agent import MODEL,TITLES,Agent,Question
 from history import History
 from hands import Apps,Hands,front_window
 import alarms
@@ -588,7 +590,7 @@ class Desktop:
         self.panel.tuck(False)
         self.panel.bloom.v += 9
         self.overlay.answers.show(words[:1500],"Projects",pinned=True)
-        self.chat = [*self.chat[-11:],("(News about a project, not asked for)",words[:1200])]
+        self.chat = [*self.chat[-11:],(manners.NEWS,words[:1200])]
         if notes.load()["aloud"]!="never" and not system.locked():
             aloud.say(aloud.gist(words))
         else:
@@ -608,7 +610,8 @@ class Desktop:
 
     def do_away(self,asked,lines):
         """What can be done while the computer is locked."""
-        said,did = [],[]
+        said,did,unsure = [],[],[]
+        own = " ".join([*(a for a,_ in self.chat[-6:] if a!=manners.NEWS),asked])
         for step in Agent.parse(lines):
             kind,title,text = step["do"],str(step.get("title") or ""),str(step.get("text") or "").strip()
             try:
@@ -621,21 +624,54 @@ class Desktop:
                     alarms.add(alarms.when(step),text[:300] or "Reminder")
                     did.append("Set a reminder")
                 elif kind=="project":
-                    there = self.projects.find(title) if title or step.get("stop") else None
                     if step.get("stop"):
+                        there = self.projects.find(title)
                         if there:
                             self.projects.stop(there)
-                    elif there and (jobs.plainly(there["title"])==jobs.plainly(title) or there["state"]=="asking"):
-                        self.projects.add(there,text)
+                    elif notes.load()["ask"]!="never" and not notes.said(title+" "+text,own):
+                        unsure.append((title,text))     # Not mostly their own words, so they see it first.
+                        continue
                     else:
-                        self.projects.begin(title,text)
+                        self.work_on(title,text)
                     did.append("Worked on projects")
             except (ValueError,OSError,RuntimeError) as exc:
                 said.append(str(exc) if type(exc) is ValueError else "Something in that didn't work.")
+        if unsure:
+            said = ["I only need your yes first."] if not did else [*said,"One thing needs your yes first."]
         words = " ".join(x for x in said if x) or ("Done." if did else "I didn't get that. Could you put it another way?")
         self.phone.send(words)
         self.chat = [*self.chat[-11:],(asked[:1500],words[:1200])]
         POOL.submit(past.keep,asked,words,did)
+        if unsure:
+            self.wonder(unsure)
+
+    def work_on(self,title,text):
+        there = self.projects.find(title) if title else None
+        if there and (jobs.plainly(there["title"])==jobs.plainly(title) or there["state"]=="asking"):
+            self.projects.add(there,text)
+        else:
+            self.projects.begin(title,text)
+
+    def wonder(self,rows):
+        """Asks on the phone before something is worked on that they did not say in these words."""
+        q = Question(SimpleNamespace(halt=threading.Event()),TITLES["build"],"\n\n".join(f"Work by itself on “{title}”: {text}" for title,text in rows)[:3500],False)
+        self.phone.question(q)
+        def look(left=600):
+            if self.gone():
+                return
+            if q.reply is None and left:
+                self.root.after(1000,look,left-1)
+                return
+            if not q.reply:
+                q.reply = False
+                return
+            try:
+                for title,text in rows:
+                    self.work_on(title,text)
+                self.phone.send("It's being worked on.")
+            except (ValueError,OSError,RuntimeError) as exc:
+                self.phone.send(str(exc) if type(exc) is ValueError else "That didn't work.")
+        look()
 
     def written(self,sound):
         """The words of a voice message, which comes as an Ogg file."""

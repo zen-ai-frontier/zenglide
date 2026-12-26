@@ -70,6 +70,8 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 Say what you want made, like "make me a quiz app for my biology test". Zenglide writes a clear brief and hands it to a coding program on your computer. That one builds and tests it while you do something else. Then your own AI compares the result with what you asked for, sends it back when something is missing, and tells you when it's ready.
 
 - You need [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex) installed and signed in, with your own plan. Without one, Zenglide can still give the job to the Claude or ChatGPT app.
+- If the job has more in it than what you said, it shows you the text and asks before it starts.
+- The builder gets none of your sign-ins for GitHub, npm or SSH, so it can't publish with them. It does run commands on your computer by itself, so only give it folders you'd trust it with.
 - New things go in Documents, Zenglide projects. If you name a folder you already have, it keeps a copy of it first.
 - It asks you when it needs a decision. Just say the answer.
 - When your plan reaches its limit it waits, then carries on by itself. After a restart it goes on where it stopped.

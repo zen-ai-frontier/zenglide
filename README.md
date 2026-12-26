@@ -16,7 +16,7 @@ You say what you want. Zenglide opens the apps and websites you already use, cli
 
 ## What people say to it
 
-| | |
+| For | Say |
 | --- | --- |
 | **School** | "What homework do I have due?" · "Open my newest English assignment and start a draft" |
 | **Shopping** | "Put a USB-C cable under 40 dirhams in my basket" |
@@ -30,7 +30,7 @@ Or just talk to it, like you would to a person.
 
 ## New in 1.4
 
-- **It builds your ideas in the background.** Say what you want made. Zenglide hands it to your own Claude Code or Codex, checks the result against what you asked for, sends it back if something is missing and tells you when it's ready.
+- **It builds your ideas in the background.** Say what you want made. If it added something you didn't say, it shows you first. Then it hands the job to your own Claude Code or Codex, checks the result against what you asked for, sends it back if something is missing and tells you when it's ready.
 - **It updates itself.** Say "update Zenglide".
 - **It can live on your phone.** Connect a private Telegram chat, ask how things are going, and say yes or no from there.
 - **It knows when to stop.** If a page won't let it through, it says so instead of trying the same thing again and again.

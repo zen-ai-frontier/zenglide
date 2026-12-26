@@ -129,6 +129,25 @@ class Crew(unittest.TestCase):
         self.assertIn("Three reels a week",self.a.notes[0])
         self.assertFalse(self.a.notes[0].startswith(C.PUBLIC))      # It is theirs, so passing it on is asked about first.
 
+    def test_a_button_that_does_something_is_no_chat(self):
+        def button(name):
+            e = self.side(name)
+            e.kind = "button"
+            return e
+        for name in ("Allow","Always allow","Send","Delete chat"):
+            self.assertIsNone(C.there([button(name)],name),name)
+        self.assertIsNone(C.there([button("Lamps and more")],"Lamps"))
+        self.assertIsNotNone(C.there([button("Lamps")],"Lamps"))
+
+    def test_a_private_chat_by_another_name(self):
+        """The name that was asked for is not the one that was marked as private."""
+        self.a.notes = []
+        for name,title in (("Diary of June","ChatGPT"),("Lamps","Diary - ChatGPT")):
+            self.pages(("You said: something long enough to be read here, really",False,[self.side(name),box()]))
+            with patch.object(C.notes,"private",lambda t:"diary" in str(t).lower()),patch.object(C.H,"title",lambda h:title),self.assertRaisesRegex(ValueError,"private"):
+                C.read(self.a,"chatgpt","June" if "June" in name else "Lamps")
+        self.assertEqual(self.a.notes,[])
+
     def test_words_that_name_a_place(self):
         for text in ("paste it in claude in the folder digital content","write in the same chat","put this in my gym project","in the chatgpt chat about lamps"):
             self.assertTrue(C.PLACE.search(text),text)

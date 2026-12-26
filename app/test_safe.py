@@ -25,6 +25,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.room = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(N,"FILE",self.room/"notes.json"))
+        N.FILE.write_text('{"ask":"never"}')        # What is refused here is refused even then.
         self.u = self.enterContext(patch.object(A,"u"))
         self.u.GetForegroundWindow.return_value = 7
         self.u.GetDlgItem.return_value = 0

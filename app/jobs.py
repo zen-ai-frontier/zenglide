@@ -81,10 +81,18 @@ def program(name):
     return None
 
 
+KEYS = {"GH_TOKEN","GITHUB_TOKEN","GH_ENTERPRISE_TOKEN","GITHUB_ENTERPRISE_TOKEN","NPM_TOKEN","NODE_AUTH_TOKEN","SSH_AUTH_SOCK","GIT_ASKPASS","SSH_ASKPASS","TWINE_PASSWORD","PYPI_TOKEN","CARGO_REGISTRY_TOKEN","NPM_CONFIG_USERCONFIG"}
+
+
 def surroundings():
     """What it is started with: nothing of ours, and not the marks of another Claude Code that started us."""
     env = getattr(system,"outside",lambda:dict(os.environ))()
-    return {k:v for k,v in env.items() if not k.startswith(("ZENGLIDE_","CLAUDECODE","CLAUDE_CODE_","TCL_LIBRARY","TK_LIBRARY","_MEI","_PYI"))}
+    env = {k:v for k,v in env.items() if not k.startswith(("ZENGLIDE_","CLAUDECODE","CLAUDE_CODE_","TCL_LIBRARY","TK_LIBRARY","_MEI","_PYI")) and k.upper() not in KEYS}
+    # Nothing is published from here, however the command is written: git, gh and npm find none of the user's sign-ins.
+    none = str(notes.FILE.parent/"signed out")
+    n = int(env.get("GIT_CONFIG_COUNT") or 0) if str(env.get("GIT_CONFIG_COUNT") or 0).isdigit() else 0
+    return {**env,"GIT_CONFIG_COUNT":str(n+1),f"GIT_CONFIG_KEY_{n}":"credential.helper",f"GIT_CONFIG_VALUE_{n}":"","GIT_TERMINAL_PROMPT":"0","GCM_INTERACTIVE":"never",
+            "GIT_SSH_COMMAND":"ssh -o BatchMode=yes -o IdentityAgent=none -o IdentitiesOnly=yes -o IdentityFile=none","GH_CONFIG_DIR":none,"NPM_CONFIG_USERCONFIG":none+".npmrc"}
 
 
 class Claude:
@@ -137,7 +145,8 @@ class Codex:
     def start(self,p,room):
         (room/"shape.json").write_text(json.dumps(SHAPE),encoding="utf-8")
         common = ["--json","--skip-git-repo-check","--output-schema",str(room/"shape.json"),"-o",str(room/"last.txt")]
-        return ["exec","resume",*common,p["session"],"-"] if p["session"] else ["exec","-s","workspace-write","-C",p["folder"],*common,"-"]
+        # Going on takes no -s, and would fall back to whatever the user's own Codex is set to.
+        return ["exec","resume","-c",'sandbox_mode="workspace-write"',"-c",'approval_policy="never"',*common,p["session"],"-"] if p["session"] else ["exec","-s","workspace-write","-c",'approval_policy="never"',"-C",p["folder"],*common,"-"]
 
     def hear(self,got,run):
         kind,item = got.get("type"),got.get("item") or {}
@@ -202,7 +211,7 @@ class Run:
             self.process = subprocess.Popen([*command,*self.engine.start(p,room)],cwd=p["folder"],env=surroundings(),stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=trouble,**more)
         self.tie = system.tied(self.process)
         try:
-            self.process.stdin.write(words.encode("utf-8"))
+            self.process.stdin.write(((RULES+"\n\n" if self.engine.id=="codex" else "")+words).encode("utf-8"))     # Codex has no place of its own for rules.
             self.process.stdin.close()
         except OSError:
             pass                        # It gave up at once. What it said tells why.

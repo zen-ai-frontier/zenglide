@@ -225,11 +225,17 @@ class Sessions(Kept):
         s.use("x"*20,B.Claude())
         self.assertIsNone(s.ears())
 
+    def test_without_settings_it_asks_first(self):
+        self.assertEqual(N.load()["ask"],"matters")
+        N.FILE.parent.mkdir()
+        N.FILE.write_text("{half a fi")
+        self.assertEqual(N.load()["ask"],"matters")
+
     def test_damaged_settings_are_no_problem(self):
         N.FILE.parent.mkdir()
         N.FILE.write_text('{"ask":"always","language":7,"known":[1],"ai":{},"shortcut":null,"updates":"x"}')
         got = N.load()
-        self.assertEqual((got["ask"],got["language"],got["known"],got["ai"],got["shortcut"]),("never","en",{},"",N.SHORTCUT))
+        self.assertEqual((got["ask"],got["language"],got["known"],got["ai"],got["shortcut"]),("matters","en",{},"",N.SHORTCUT))
 
 
 def control(kind="button",name="Send",**more):
