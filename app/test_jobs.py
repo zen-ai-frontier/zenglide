@@ -367,6 +367,18 @@ class Asked(Base):
         self.assertNotIn("..",a.permit.call_args[0][1])
         self.assertEqual(os.path.realpath(self.mine.all[0]["folder"]),real)
 
+    def test_the_question_names_the_project_it_goes_to(self):
+        self.mine.closed = True
+        p = self.mine.begin("Biology quiz","Make a quiz about cells")
+        p["state"] = "asking"
+        a = self.agent("make it blue")
+        a.permit = Mock()
+        a.perform({"do":"project","title":"quiz","text":"Make it blue"})
+        self.assertIn("Biology quiz",a.permit.call_args[0][1])
+        self.assertIn(p["folder"],a.permit.call_args[0][1])
+        a.perform({"do":"project","title":"Biology quiz","text":"Make it blue","in":str(self.room)})
+        self.assertTrue(a.steps[-1].startswith("FAILED"),a.steps)
+
     def test_a_news_line_is_not_the_user(self):
         for words in ("thanks","شكرا"):
             a = self.agent(words)

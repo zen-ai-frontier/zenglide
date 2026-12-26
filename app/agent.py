@@ -2776,8 +2776,13 @@ class Agent:
         more = there and (jobs.plainly(there["title"])==jobs.plainly(title) or there["state"]=="asking")
         place = str(mine.place(step["in"])) if step.get("in") and not more else ""        # The real one, not what it was called.
         where = f" in the folder {place}. A copy of it as it is now is kept" if place else ""
+        other = more and jobs.plainly(there["title"])!=jobs.plainly(title)
+        if more:
+            if step.get("in") and os.path.realpath(str(step["in"]))!=os.path.realpath(there["folder"]):
+                raise ValueError(f"“{there['title']}” is in {there['folder']}. Leave out in to add to it, or give something new another title")
+            title,where = there["title"],f" in {there['folder']}"
         new = notes.strange(text,self.spoke_of())
-        if where or new or self.notes or self.level=="every":
+        if place or other or new or self.notes or self.level=="every":
             shown = " ".join(new) if new and len(text)>300 else text        # In a long one, what they did not say comes first.
             self.permit("build",f"Work by itself on “{title[:60]}”{where}. {'You did not say this part: ' if shown is not text else ''}“{shown[:300]}”"
                         +(f" and {len(shown)-300} more letters" if len(shown)>300 else ""),whole=title+where+"\n"+text,cut=shown is not text or len(shown)>300)

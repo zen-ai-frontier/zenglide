@@ -106,7 +106,7 @@ class Swapping(unittest.TestCase):
         for way in (U.change,U.replace):
             self.setUp()
             self.assertTrue(way(self.new,self.old,2),way)
-            self.assertEqual(self.all(),{"Zenglide.pyzw":"new","Zenglide.exe":"new","PIL/a.pyd":"new","extra.txt":"new",**({} if sys.platform=="darwin" else {"my notes.txt":"mine"})})     # A Mac app is sealed, so nothing foreign goes into the new one.
+            self.assertEqual(self.all(),{"Zenglide.pyzw":"new","Zenglide.exe":"new","PIL/a.pyd":"new","extra.txt":"new",**({} if sys.platform=="darwin" and way is U.replace else {"my notes.txt":"mine"})})     # A Mac app is sealed, so nothing foreign goes into the new one.
             self.assertEqual([x.name for x in self.old.parent.iterdir() if x.name.endswith(".old")],[])
 
     def test_it_goes_back_when_something_fails(self):
