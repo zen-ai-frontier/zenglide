@@ -30,6 +30,14 @@ class Words(unittest.TestCase):
         for text,language in (("Buenos días","es"),("Buenos días, ¿cómo estás?","es"),("Guten Morgen","de"),("Bonjour, comment ça va ?","fr"),("صباح الخير","ar"),("早上好","zh"),("おはようございます","ja")):
             self.assertEqual(M.nod(text,language),"",text)
 
+    def test_a_result_is_told_once(self):
+        """'The first one in your cart is X' and at the end of the job again 'The first item is X'."""
+        said = ["The first one in your cart is the Attract necklace, 281.69 dirhams.","Closing your shoe tabs now."]
+        self.assertEqual(M.fresh("You're in your basket now. The first item is the Attract necklace, 281.69 dirhams.",said),"You're in your basket now.")
+        for new in ("The first item is the Attract necklace, 291.69 dirhams.","The first item is not the Attract necklace, 281.69 dirhams.","Your shoe tabs are closed now.","Is the first item the Attract necklace, 281.69 dirhams?",
+                    "The Attract necklace is 281.69 dirhams and the ring is sold out."):
+            self.assertEqual(M.fresh(new,said),new,new)
+
     def test_a_question_waits_longer_than_a_job(self):
         self.assertLess(M.patience("open my mail"),1)
         self.assertGreater(M.patience("why is the sky blue?"),1)

@@ -3,6 +3,8 @@
 Everything Zenglide does, in detail. The short version is on the [front page](../README.md).
 
 - [What to say](#what-to-say)
+- [Projects in the background](#projects-in-the-background)
+- [From your phone](#from-your-phone)
 - [Use the plan you already have](#use-the-plan-you-already-have)
 - [Before you use it](#before-you-use-it)
 - [What it costs](#what-it-costs)
@@ -26,6 +28,8 @@ Everything Zenglide does, in detail. The short version is on the [front page](..
 - "Open Google Classroom, read my newest English assignment and what's attached, and write a draft"
 - "Put a shawarma without pickles in my basket and show me before I pay"
 - "Tell Claude to plan my app, wait for the answer and tell me what it says"
+- "Make me a quiz app for my biology test" · "How is my quiz going?"
+- "Update Zenglide"
 - "Open Gmail" · "Open YouTube and search for lofi" · "No, in Chrome"
 - "Research whether creatine helps memory"
 - Or just talk to it. Questions, advice and ideas go to a smarter model.
@@ -38,11 +42,13 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 
 **Schoolwork.** It opens the class, finds the newest assignment, reads it with what is attached and writes a draft. It hands nothing in unless you say so.
 
-**Ordering.** It fills the basket and stops before the money. Extras such as a warranty get a "No thanks", unless you spoke of them.
+**Ordering.** It fills the basket and stops before the money. Some shops, like Talabat, take orders only in their phone app. Then it says so. Extras such as a warranty get a "No thanks", unless you spoke of them.
 
 **Accounts.** Say which one, like "with my school account" or its address. If you don't, and there are several, it asks. Signing in is always yours to do.
 
-**Other AIs.** It can write to the ChatGPT, Claude or Gemini app, or their websites, wait for the answer, check it and send it back when something is missing. If it read your files, mail or pages first, or you didn't name that AI, it shows you what it is about to send and asks, unless you switched asking off. Your PC has to stay on and unlocked. This part is new.
+**Other AIs.** It can write to the ChatGPT, Claude or Gemini app, or their websites, wait for the answer, check it and send it back when something is missing. If it read your files, mail or pages first, or you didn't name that AI, it shows you what it is about to send and asks, unless you switched asking off. Your PC has to stay on and unlocked. It can also read a chat you already have there and carry it into another one. This part is new.
+
+**Updates.** Say "update Zenglide", or press the button in Settings. It downloads the new version, checks it, tries it out and then changes over. If anything goes wrong, the old one stays. If you run it from the code, it opens the download page instead.
 
 **Reminders** can be up to a year away. If Zenglide was closed at the time, you get them when it opens.
 
@@ -58,6 +64,25 @@ Volume, music, screenshots, tabs, scrolling, going back, timers, sums, the time,
 | Drag the circle | Docks it left, centre or right |
 | The sign next to the clock | A click brings it up, a right click opens the menu |
 | Arrow keys and Enter | Move through the open menu |
+
+## Projects in the background
+
+Say what you want made, like "make me a quiz app for my biology test". Zenglide writes a clear brief and hands it to a coding program on your computer. That one builds and tests it while you do something else. Then your own AI compares the result with what you asked for, sends it back when something is missing, and tells you when it's ready.
+
+- You need [Claude Code](https://code.claude.com/docs/en/setup) or [Codex](https://developers.openai.com/codex) installed and signed in, with your own plan. Without one, Zenglide can still give the job to the Claude or ChatGPT app.
+- New things go in Documents, Zenglide projects. If you name a folder you already have, it keeps a copy of it first.
+- It asks you when it needs a decision. Just say the answer.
+- When your plan reaches its limit it waits, then carries on by itself. After a restart it goes on where it stopped.
+- It is told not to publish anything, and the usual commands for that are blocked.
+- **Projects** in the menu shows all of them, with what was tested and what was not done.
+
+In a test, a quiz page with 8 questions took under two minutes. Bigger things take much longer, and use much more of your plan.
+
+## From your phone
+
+Settings, Phone connects a Telegram chat that is only yours. Write or speak there: "how are my projects going?", "remind me at 6 to call Sam", "find my CV and send it to my phone". It tells you when a project is ready, and asks you there before it pays, sends or deletes.
+
+The computer has to be on, with Zenglide open. While it's locked, it takes ideas, reminders and projects, but doesn't touch the screen.
 
 ## Use the plan you already have
 
@@ -81,7 +106,7 @@ Both are new. They pass tests against pretend copies of these services, but have
 | Before every step | Before each click and everything it types |
 | Never | It gets on with it. Esc always stops it |
 
-A question shows what will be pressed, the words it will send and the amount when there is one. No answer means no. Paying and deleting need a click on Allow, so a voice in the room can't do it.
+A question shows what will be pressed, the words it will send and the amount when there is one. No answer means no. Paying and deleting need a click on Allow, so a voice in the room can't do it. If you connected your phone, Yes in your own chat counts too.
 
 - What you ask, and the text of the windows it uses, goes to the AI. So does sound while the microphone is on, unless you let your PC do the listening. [What leaves your PC](../PRIVACY.md)
 - Buttons that send, pay, delete, install or accept are pressed only when your own words ask for that. It never pays twice in one request.
@@ -152,6 +177,8 @@ Only OpenRouter has been used for real so far. The others are tested against a p
 
 ## Known limits
 
+- Projects have been run with Claude Code on Windows only. Codex passes tests against a pretend copy.
+- The phone connection passes tests against a pretend Telegram, and has not been used with a real one yet.
 - Whispering is not heard.
 - It cannot control windows that run as administrator.
 - Some apps and games describe nothing to Windows. It then works from pictures, which is slower.

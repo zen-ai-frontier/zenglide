@@ -9,6 +9,7 @@ import local
 import notes
 import past
 import plan
+import shutil
 import shortcut
 import vault
 import who
@@ -56,7 +57,7 @@ def draw(app,card):
         app.overlay.answers.show("Everything Zenglide kept is gone. Quit it and delete its folder to remove it completely."+
                                  (" I couldn't change "+" or ".join(left)+"." if left else ""),pinned=True)
     if card.sure:
-        card.text("This signs you out and deletes your keys, settings and what it remembers. It can't be undone.",28,y+60,12.5,WARN,center=True)
+        card.text("This signs you out and deletes your keys, settings, what it remembers and the safe copies of folders it worked in. It can't be undone.",28,y+60,12.5,WARN,center=True)
         card.button("wipe","Yes, delete it all",28,y+102,226,wipe,h=42)
         card.button("keep","Keep it",266,y+102,226,lambda:(setattr(card,"sure",False),draw(app,card)),main=True,h=42)
     else:
@@ -94,11 +95,17 @@ def erase(app):
         lips.remove()
     except OSError:
         left.append("the speech model")
+    try:
+        left += app.projects.forget()
+        app.phone.forget()
+    except OSError:
+        left.append("the phone or the projects list")
     past.close()
     folder = Path(notes.FILE).parent
-    for name in ("notes.json","habits.json","past.bin","voice.bin","myvoice.bin","spend.json","errors.txt","chatgpt.bin","door.json","reminders.json"):      # Only what is ours, by name.
+    for name in ("notes.json","habits.json","past.bin","voice.bin","myvoice.bin","spend.json","errors.txt","chatgpt.bin","door.json","reminders.json","phone.bin"):      # Only what is ours, by name.
         try:
             (folder/name).unlink(missing_ok=True)
         except OSError:
             left.append(name)
+    shutil.rmtree(folder/"update",ignore_errors=True)
     return left

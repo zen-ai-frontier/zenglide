@@ -98,9 +98,40 @@ def repeated(sentence,said):
     return False
 
 
+# Words that make no difference to what is told.
+SAME = set("item items thing things one ones first now currently also there done so far total just added add put set been shows showing listed called named name in on at with by from s".split())
+
+
+def retold(sentence,said):
+    """The same facts in other words: 'The first item is the Attract necklace, 281 dirhams' after 'The first one in your cart is the Attract necklace, 281 dirhams'."""
+    mine = core(sentence)
+    if len(mine)<4 or sentence.rstrip().endswith("?"):
+        return False
+    for old in said:
+        for one in SENTENCE.findall(old):
+            theirs = core(one)
+            if bool(NOT.search(one))==bool(NOT.search(sentence)) and not mine-theirs-SAME and len(mine&theirs)>=4 and not PROMISE.match(one.strip()):
+                return True
+    return False
+
+
+# "Closing your tabs now" is not yet the news that they are closed.
+PROMISE = re.compile(r"(?:i'?m |i am |i'?ll |let me |now |just |going to )*\w+ing\b|i'?ll\b|let me\b",re.I)
+
+
+TROUBLE = re.compile(r"\b(?:can ?not|\w+n[’']?t|unable|failed|failing|refus\w+|blocked|no luck|not (?:load|open|respond|work|connect)\w*|still)\b",re.I)
+
+
+def moaning(text,said):
+    """The same bad news in other words. Three tries at a site that is down were three times 'it still won't load'."""
+    mine = core(text)
+    return bool(TROUBLE.search(text)) and len(mine)>3 and any(
+        TROUBLE.search(old) and len(mine&core(old))>=max(3,.5*min(len(mine),len(core(old)))) and not set(re.findall(r"\d+",text))-set(re.findall(r"\d+",old)) for old in said[-4:])
+
+
 def fresh(text,said):
     """The part of this that has not been said yet."""
-    return "".join(x for x in SENTENCE.findall(text) if not repeated(x,said)).strip() if said else text
+    return "".join(x for x in SENTENCE.findall(text) if not repeated(x,said) and not retold(x,said)).strip() if said else text
 
 
 # ---- cutting in --------------------------------------------------------------------------

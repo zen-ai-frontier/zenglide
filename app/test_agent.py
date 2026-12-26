@@ -116,6 +116,128 @@ class Acting(unittest.TestCase):
         self.assertIn("already pressed",self.do(do="click",id=0))
         self.assertEqual(pay.press.call_count,1)
 
+    def test_the_basket_gets_one(self):
+        """A slow shop: 'Add to cart' was pressed three times, which made three of it."""
+        a = self.a
+        a.words = "put the first one in my cart"
+        self.view(control(name="Add to cart"))
+        for _ in range(3):
+            a.stale = False
+            a.perform({"do":"click","id":0,"name":"Add to cart"})
+        self.assertEqual(sum(s.startswith("Clicked") for s in a.steps),1,a.steps)
+        self.assertIn("already pressed",a.steps[-1])
+        a.words,a.stale = "add two of them to my cart",False
+        a.perform({"do":"click","id":0,"name":"Add to cart"})
+        self.assertTrue(a.steps[-1].startswith("Clicked"))
+
+    def test_a_click_that_does_nothing_is_not_repeated_for_ever(self):
+        """A class whose name could be clicked without anything happening was clicked five times."""
+        a = self.a
+        def again(name="Maths",shown="Classes",at=0):
+            a.stale = False
+            self.view(control(name=name),control(name=shown))
+            return self.do(do="click",id=at)
+        self.assertTrue(again().startswith("Clicked"))
+        self.assertTrue(again().startswith("Clicked"))
+        self.assertIn("nothing in the window changed",again())
+        self.assertTrue(a.stuck)
+        self.assertTrue(again(shown="Something new").startswith("Clicked"))
+        for n in range(5):              # a Next button, where every page is another one
+            self.assertTrue(again("Next",f"Page {n}").startswith("Clicked"))
+        a.dead = [None,0,None]
+        a.stale = False
+        self.view(control(name="Plus"))
+        for _ in range(5):              # five in one go, with no look in between
+            a.stale = False
+            self.assertTrue(self.do(do="click",id=0).startswith("Clicked"))
+
+    def test_a_search_takes_one_thing_at_a_time(self):
+        """A web address was typed behind the one that was there: talabat.com/uaetalabat.com/uae."""
+        a = self.a
+        for name,words,wiped in (("Address and search bar","open the shop",True),("Search for area, street name","order lunch",True),("ابحث","اطلب",True),
+                                 ("Notes for the driver","order lunch",False),("Search Amazon","add blue to the search",False)):
+            box = control("textbox",name,value="what was there")
+            box.writable = True
+            box.prop.return_value = "what was there"
+            a.words,a.stale = words,False
+            a.hands.keys.reset_mock()
+            self.view(box)
+            with patch.object(a,"typed_at",return_value=box),patch.object(a,"landed",return_value=(True,None)):
+                self.do(do="type",id=0,text="mouse")
+            self.assertEqual("ctrl+a" in [c[0][0] for c in a.hands.keys.call_args_list],wiped,name)
+
+    def test_a_notice_that_comes_back_is_told(self):
+        """Every press on a dish put up 'Switch to the app', which was closed eight times."""
+        a = self.a
+        def press(before,after):
+            a.stale = False
+            self.view(*(control(name=n) for n in before))
+            self.do(do="click",id=0)
+            self.view(*(control(name=n) for n in after))
+            n = len(a.steps)
+            a.insists()
+            return a.steps[n:]
+        menu = ["Chicken wrap","Your cart is empty"]
+        self.assertEqual(press(menu,[*menu,"Switch to the app","Take me there"]),[])
+        got = press(menu,[*menu,"Switch to the app","Take me there"])
+        self.assertIn("the site insists",got[0])
+        self.assertIn("Switch to the app",got[0])
+        self.assertTrue(a.stuck)
+        self.assertIn("the site insists",press(["Meat wrap","Your cart is empty"],["Meat wrap","Your cart is empty","Switch to the app","Take me there"])[0])
+        for n in range(4):              # a Next button brings something new each time
+            self.assertEqual(press(["Next",f"Page {n}"],["Next",f"Page {n+1}",f"Text {n+1}"]),[])
+
+    def test_a_covered_blank_page_comes_to_the_front_once(self):
+        a = self.a
+        a.window = 5
+        self.view(control(name="Reload"))               # only the browser's own buttons
+        a.eyes.look = Mock(return_value=a.view)
+        a.eyes.uia.words.return_value = "The page"
+        with patch.object(A.H,"browsers",return_value=[(5,"chrome")]),patch.object(A.H,"bounds",return_value=(0,0,1200,800)),patch.object(A.H,"title",return_value="Shop"),\
+             patch.object(A.u,"GetForegroundWindow",return_value=9):
+            a.uncover("x",False)
+            a.uncover("x",False)
+            self.assertEqual(a.hands.front.call_count,1)
+            a.raised.clear()
+            self.view(control(name="Reload"),control("text","Chicken wrap",box=(10,400,90,420)))
+            a.uncover("x",False)                        # A page that can be read stays where it is.
+            self.assertEqual(a.hands.front.call_count,1)
+
+    def test_not_asking_for_ever_what_a_song_meant(self):
+        a = self.a
+        a.spoken,a.chat,a.said = True,[("sama doce","Sorry, I didn't catch that. Could you say it again?")],[]
+        a.perform({"do":"say","text":"Sorry, I still can't make out what you want."})
+        self.assertEqual(a.said,[])
+        a.perform({"do":"say","text":"Your mail is open."})
+        self.assertEqual(a.said,["Your mail is open."])
+
+    def test_the_same_page_is_not_read_for_ever(self):
+        a = self.a
+        a.paper,a.whole,a.window = Mock(return_value=None),Mock(return_value="A long page. "*40),1
+        with patch.object(A.H,"kind",return_value="chrome"),patch.object(A.H,"title",return_value="Claude"):
+            a.perform({"do":"page"})
+            a.perform({"do":"page"})
+            self.assertEqual(len(a.notes),1)
+            self.assertIn("exactly the same",a.steps[-1])
+            a.whole.return_value = "A long page. "*40+"One more line."
+            a.perform({"do":"page"})
+        self.assertEqual(len(a.notes),1)
+        self.assertIn("One more line",a.notes[0])
+
+    def test_bad_news_is_told_once(self):
+        """A shop that was down: 'isn't loading', 'still won't connect' and 'is refusing to connect', all read out loud."""
+        a = self.a
+        for text in ("The shop site isn't loading right now, so I can't reach your basket yet.","The shop site still won't connect, so I can't reach your basket yet.",
+                     "The shop site is refusing to connect, so I can't get your basket right now."):
+            a.perform({"do":"say","text":text})
+            a.steps += ["Pressed f5","Waited a moment","Pressed f5"]
+        self.assertEqual(len(a.said),1)
+        a.end()
+        self.assertEqual(len(a.said),2)         # How it ended, after all that trying.
+        self.assertIn("refusing",a.said[1])
+        a.perform({"do":"say","text":"The shop is back and your basket is open."})
+        self.assertEqual(a.behind,"")
+
     def test_send_again_only_after_typing(self):
         send = control(name="Send")
         self.view(send)

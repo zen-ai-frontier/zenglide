@@ -24,13 +24,15 @@ KNOW = {
 - Never press Turn in, Hand in or Mark as done unless they said to hand it in.
 - End with one say: what is drafted and where, what they still need to fill in, and when it is due.
 - If they want to understand or practise instead, explain step by step, or quiz them from their own material: one question with say, wait for the answer, then the next. Don't write it for them.
-- "What's due?": open To-do in Classroom, use page, and say what is due in order of date. Offer nothing more, but set reminders if they ask, one for each, a day before unless they say otherwise."""),
+- "What's due?": in Classroom, go to the same address with /a/not-turned-in/all after the /u/ number (or click To-do), use page once, and say what is due in order of date. If it doesn't list any work, don't go back to it: open each class once, page, and note what has a due date still to come. Then say what you found and which classes you couldn't see. Offer nothing more, but set reminders if they ask, one for each, a day before unless they say otherwise."""),
 "order":(re.compile(r"\b(?:order(?:ing)?|deliver\w*|talabat|deliveroo|careem|noon|instashop|doordash|uber ?eats|just ?eat|instacart|grubhub|swiggy|zomato|amazon|basket|cart|checkout|hungry|groceries|takeaway|take-?out|buy|purchase|shop for|bestell\w*|command(?:e|er) (?:une?|des|du)|pedir|pide|ordina\w*)\b|اطلب|طلب|توصيل|下单|注文",re.I),
 """Ordering, done well:
 - Use the app or shop they named, else the one they usually use. Search for the shop, then the item inside it.
+- Shops want the delivery address first. Set it once: type it without enter, wait, click the suggestion that fits, then the button that confirms it. Use the place they named or the one already set there, and ask when there is neither. Never make one up.
 - Take exactly what they said: item, size, number, and what to leave out. What they did not mention stays as it is set. If it is sold out or the shop is closed, say so with the nearest choice, and add nothing instead.
 - Never add extras: warranties, insurance, trials, memberships, tips, donations, "goes well with". Choose No thanks and go on.
 - Write several steps at once where the next button is known, like the options and then Add to basket.
+- Some shops sell only in their phone app. When a notice like “Switch to the app” comes back after closing it once, stop there: say in one sentence that this shop only takes orders in its app, and offer to look at a shop that sells on its website.
 - If they want to see it first, stop on the page with the whole order and say: what is in it, the total with delivery, where it goes and when. Then wait for their word.
 - Before the last button, check item, number, address and total against what they said. If the total or address is not what they would expect, tell them instead of going on."""),
 "message":(re.compile(r"\b(?:messages?|text (?!of|on|in|from|box|file|size)\w+|whats ?app|telegram|imessage|dm|e-?mail (?!address)\w+|repl(?:y|ies)|respond|draft (?:a|an|my|me|the|some)?|write (?:to|back)|tell (?!me\b|us\b|you\b)\w+|let \w+ know|nachricht|schreib\w*|mensaje|réponds|répond\w*|rispondi)\b|رسالة|رد على|واتساب|消息|返信",re.I),

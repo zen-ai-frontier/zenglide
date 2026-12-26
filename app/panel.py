@@ -19,9 +19,12 @@ import lips
 import local
 import notes
 import past
+import phone
+import projects as board
 import shortcut
 import summon
 import system
+import updates
 import who
 from collections import namedtuple
 from mark import STEPS as TURN,blend,glyph,icons
@@ -298,7 +301,7 @@ class Panel:
         self.bloom = Spring(.4,300,16)
         self.bloom.goal = 1
         self.buttons = {"mic":Button(2),"send":Button(2),"more":Button(1),"close":Button(0),"stop":Button(0)}
-        self.items = self.main = [Item("Settings","\ue713",self.settings,stay=True),Item("What you can say","\ue8bd",self.help,stay=True),
+        self.items = self.main = [Item("Settings","\ue713",self.settings,stay=True),Item("Projects","\ue8f1",lambda:board.show(app)),Item("What you can say","\ue8bd",self.help,stay=True),
                                   Item("History","\ue81c",app.history.show),Item("Hide","\ue70e",self.hide,TOGGLE),Item("Quit","\ue7e8",app.close)]
         self.asking = None                      # the question that is waiting for a yes or a no
         self.recording = False                  # the next keys become the shortcut
@@ -606,7 +609,7 @@ class Panel:
         if app.news:
             main = [main[0]._replace(value="New"),*main[1:]]
         top = [] if app.session.ready or app.way_in else [Item("Connect your AI","\ue945",app.connect,sub="Use a plan you already have, or a key")]
-        self.turn("",0,[*top,*main[:3],*([] if shortcut.place().exists() else [Item("Add to Start menu","\ue710",self.pin)]),*main[3:]])
+        self.turn("",0,[*top,*main[:4],*([] if shortcut.place().exists() else [Item("Add to Start menu","\ue710",self.pin)]),*main[4:]])
 
     def close_menu(self):
         if self.asking:
@@ -646,6 +649,7 @@ class Panel:
                  Item("Claude and ChatGPT apps","\ue71b",self.others,"On" if app.way_in else "Off"),
                  Item("Voice","\ue720",self.voices,stay=True),
                  Item("Wake it by voice or clap","\ue767",self.waking,WAKE[got["wake"]][0],stay=True),
+                 Item("Phone","\ue8ea",lambda:phone.show(app),"On" if app.phone.on else "Off"),
                  Item("Ask before","\ue8d7",self.asks,{"matters":"When it matters","every":"Every step","never":"Never"}[got["ask"]],stay=True),
                  Item("Shortcut","\ue765",self.keys,summon.pretty(got["shortcut"]),stay=True),
                  Item("Safety and privacy","\uea18",self.safety),
@@ -656,7 +660,7 @@ class Panel:
         got,app = notes.load(),self.app
         self.turn_to("More",self.settings,[
             Item("Open with Windows","\ue7e8",self.login,on=shortcut.startup().exists(),stay=True),
-            Item(f"Get Zenglide {app.news}","\ue896",self.get_news,"New") if app.news else
+            Item(f"Update to Zenglide {app.news}","\ue896",self.get_news,f"{round(100*updates.share)}%" if updates.busy else "New") if app.news else
             Item("Check for updates","\ue895",self.updating,on=got["updates"],stay=True),
             Item("Do research in my browser","\ue774",self.watching,on=got["watch"],stay=True),
             Item("What it remembers","\ue70b",self.remembered,str(len(got["about"])+len(got["private"])+len(habits.lines())+len(past.load()["facts"])+len(past.load()["talks"]) or "Nothing yet")),
@@ -803,9 +807,7 @@ class Panel:
         self.more()
 
     def get_news(self):
-        from hands import browse
-        import updates
-        browse(updates.PAGE)
+        self.app.update()
 
     def remembered(self):
         from memory import show

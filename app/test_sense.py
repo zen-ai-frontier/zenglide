@@ -27,6 +27,12 @@ class Kept(unittest.TestCase):
 
 
 class Names(unittest.TestCase):
+    def test_half_a_search_is_not_searched(self):
+        """'Can you look for...' opened a search for the word 'for'."""
+        for text in ("Can you look for...","can you search for","look up","search YouTube for","search for shoes and"):
+            self.assertIsNone(sense.search(text,"Google"),text)
+        self.assertEqual(sense.search("search for red shoes","Google")[1],"red shoes")
+
     def test_what_a_name_means(self):
         for said,name,browser,new,web in (("gmail","Gmail","",False,False),("Gmail in Chrome","Gmail","chrome.exe",False,True),("the reddit website","Reddit","",False,True),
                                           ("google docs in a new tab","Google Docs","",True,False),("chess.com","Chess.com","",False,True),("yt","YouTube","",False,False),

@@ -106,7 +106,7 @@ class Bar(unittest.TestCase):
             self.pump(.2)
             if name=="What you can say":
                 self.assertEqual((p.title,p.menu_open),("What you can say",True))
-        self.assertEqual(opened,["Settings","History","Hide","Quit"])
+        self.assertEqual(opened,["Settings","Projects","History","Hide","Quit"])
         p.close_menu()
         p.line.set("hello")
         self.pump(.6)
@@ -206,7 +206,7 @@ class Bar(unittest.TestCase):
             tell.assert_called_once_with(p.tries[0][0])
         with patch("shortcut.place",return_value=Path("nowhere")),patch("shortcut.add") as add:
             p.menu()
-            self.assertEqual([i[0] for i in p.items],["Settings","What you can say","History",{"nt":"Add to Start menu","darwin":"Add to Applications"}.get("nt" if os.name=="nt" else sys.platform,"Add to apps menu"),"Hide","Quit"])
+            self.assertEqual([i[0] for i in p.items],["Settings","Projects","What you can say","History",{"nt":"Add to Start menu","darwin":"Add to Applications"}.get("nt" if os.name=="nt" else sys.platform,"Add to apps menu"),"Hide","Quit"])
             p.pin()
             add.assert_called_once()
 
@@ -258,7 +258,7 @@ class Bar(unittest.TestCase):
         p.items = [x._replace(act=lambda n=x.label:opened.append(n)) for x in p.items]
         p.items = [x for x in p.items if x.label!="Connect your AI"]
         labels = [x.label for x in p.items]
-        for keys,name in ((["Down"],"Settings"),(["Right","Right"],"History"),(["Down"],"Quit"),(["Left"],"Hide"),(["Up"],"Settings"),(["Tab"],"What you can say")):
+        for keys,name in ((["Down"],"Settings"),(["Right","Right"],"What you can say"),(["Down"],"History"),(["Down"],"Hide"),(["Right"],"Quit"),(["Up"],"History"),(["Up"],"Projects"),(["Tab"],"What you can say")):
             for k in keys:
                 p.walk(k)
             self.assertEqual(labels[p.over[1]],name)

@@ -16,14 +16,18 @@ from agent import MODEL,Agent
 from history import History
 from hands import Apps,Hands,front_window
 import alarms
+import crew
 import aloud
 import hands
 import hearing
+import jobs
+
 import lips
 import local
 import manners
 import notes
 import past
+import phone
 import summon
 import system
 from wire import Race,Wire
@@ -47,6 +51,7 @@ def middle(h):
     return (a+r)//2,(b+d)//2
 
 
+UPDATE = re.compile(r"(?:(?:hey|ok|okay|please|can you|could you|zen(?:glide)?)[ ,]+)*(?:update|upgrade) (?:zen ?glide|yourself|this app|the app)(?: (?:now|please|to the (?:newest|latest)(?: version)?))*\W*",re.I)
 CUT = " … [the user cut you off here and never heard the rest]"
 
 
@@ -84,6 +89,10 @@ class Desktop:
         self.voice = Voice(self)
         self.active = False
         self.status = tk.StringVar(value="Ready")
+        self.projects = jobs.Projects(self.second_look,lambda p:self.post(lambda:self.heard_project(p)))
+        self.phone = phone.Phone(self)
+        self.away_from = None                   # the request that came from the phone, so its answer goes back there
+        self.tidings = []                       # news about projects that waits until nobody is speaking
         self.panel = Panel(self)
         self.overlay.home = self.panel.home
         self.summon = None
@@ -180,14 +189,55 @@ class Desktop:
 
     def heard_news(self,found):
         if found and found!=self.news and not self.active:
-            self.overlay.answers.show(f"Zenglide {found} is out. Open the menu, then Settings, to get it.")
+            self.overlay.answers.show(f"Zenglide {found} is out. Say “update Zenglide”, or open the menu, Settings, More.")
         self.news = found or self.news
+
+    def update(self):
+        """The user wants the newest version. It is fetched and tried out first, and then takes the place of this one."""
+        show = lambda text:self.post(lambda:self.overlay.answers.show(text))
+        if not updates.home():
+            hands.browse(updates.PAGE)          # This copy runs from its code, or from a place that can't be written to.
+            self.overlay.answers.show("This copy can't replace itself, so I opened the download page.")
+            return
+        if updates.busy:
+            self.overlay.answers.show(f"Getting it now, {round(100*updates.share)}% so far.")
+            return
+        self.overlay.answers.show("Getting the newest Zenglide. I'll close and come back by myself in a minute.")
+        def work():
+            place = updates.install(show)
+            if place:
+                self.post(lambda:self.change_to(place))
+        threading.Thread(target=work,daemon=True).start()
+
+    def change_to(self,place):
+        if self.gone():
+            return
+        if self.active or self.voice.talking is True or aloud.speaking.is_set():
+            self.root.after(2000,lambda:self.change_to(place))         # Never in the middle of something.
+            return
+        try:
+            updates.leave_to(place)
+        except OSError as exc:
+            note(exc)
+            self.overlay.answers.show("The new version couldn't take over, so I kept this one.")
+            return
+        self.close()
+
+    def after_update(self):
+        how = updates.told()
+        if how=="done":
+            self.overlay.answers.show(f"Updated. This is Zenglide {updates.VERSION}.")
+        elif how:
+            self.overlay.answers.show("The update didn't work out, so this is still the version you had.")
 
     def ask(self,question):
         """The agent wants a yes before it goes on. Runs on the UI thread."""
         if self.turn is question.agent:
             self.panel.tuck(False)
             self.panel.question(question)
+            if self.away_from is question.agent:
+                question.LIMIT = 900            # A phone in a pocket is slower than a hand on the mouse.
+                self.phone.question(question)
             if self.speaks(question.agent):
                 aloud.say(question.title)
 
@@ -223,6 +273,8 @@ class Desktop:
     def shutdown(self,event):
         if event.widget is not self.root:
             return
+        self.projects.close()
+        self.phone.close()
         self.session.forget()
         if self.waiting:
             self.waiting.stop()
@@ -350,6 +402,9 @@ class Desktop:
             self.overlay.answers.show(words)
             if notes.load()["aloud"]!="never":
                 aloud.say(aloud.gist(words))
+            return
+        if UPDATE.fullmatch(text.strip()):
+            self.update()
             return
         way = wake.asked(text)
         if way is not None:
@@ -502,9 +557,103 @@ class Desktop:
             self.panel.bloom.v += 9
             self.overlay.answers.show("\n".join(words)[:1200],"Reminder" if len(words)==1 else "Reminders",pinned=True)
             self.root.bell()
+            for text in words:
+                self.phone.send("Reminder: "+text)
+
+    def second_look(self,rules,words):
+        """What the cleverer model says to something, away from any request. For checking the work of others."""
+        if not self.session.ready:
+            raise RuntimeError("No AI is connected")
+        wire = Wire(lambda headers:self.session._authorize(headers),service=self.session.service)
+        try:
+            return wire.lines({"model":self.session.service.careful_model,"max_tokens":3000,"reasoning":{"effort":"low"},"provider":{"data_collection":"deny"},
+                               "messages":[{"role":"system","content":rules},{"role":"user","content":words}]},lambda line:None)
+        finally:
+            wire.drop()
+
+    def heard_project(self,p):
+        """A project is ready, stuck, or needs the user. Told at once, but never in the middle of something else."""
+        if self.gone():
+            return
+        self.tidings = [x for x in self.tidings if x is not p]+[p]
+        self.tell_tidings()
+
+    def tell_tidings(self):
+        if not self.tidings or self.active or self.interrupting() or aloud.speaking.is_set():
+            return
+        rows,self.tidings = self.tidings,[]
+        words = "\n\n".join(self.projects.told(p) for p in rows)
+        for p in rows:
+            self.phone.news(p,self.projects.told(p))
+        self.panel.tuck(False)
+        self.panel.bloom.v += 9
+        self.overlay.answers.show(words[:1500],"Projects",pinned=True)
+        self.chat = [*self.chat[-11:],("(News about a project, not asked for)",words[:1200])]
+        if notes.load()["aloud"]!="never" and not system.locked():
+            aloud.say(aloud.gist(words))
+        else:
+            self.root.bell()
+
+    def from_phone(self,text):
+        """A message from the user's own phone. It is a request like any other, and the answer goes back."""
+        self.overlay.answers.latest = ""
+        busy = isinstance(self.turn,Agent)
+        self.tell(text)
+        if isinstance(self.turn,Agent):
+            self.away_from = self.turn
+            if busy:
+                self.phone.send("I'm in the middle of something, so I've added that to it.")
+            return
+        self.phone.send(self.overlay.answers.latest or "Done.")      # A timer or a sum needs no thinking, so it is done already.
+
+    def do_away(self,asked,lines):
+        """What can be done while the computer is locked."""
+        said,did = [],[]
+        for step in Agent.parse(lines):
+            kind,title,text = step["do"],str(step.get("title") or ""),str(step.get("text") or "").strip()
+            try:
+                if kind=="say":
+                    said.append(text)
+                elif kind=="note":
+                    crew.keep(title,text)
+                    did.append("Wrote a note")
+                elif kind=="remind":
+                    alarms.add(alarms.when(step),text[:300] or "Reminder")
+                    did.append("Set a reminder")
+                elif kind=="project":
+                    there = self.projects.find(title) if title or step.get("stop") else None
+                    if step.get("stop"):
+                        if there:
+                            self.projects.stop(there)
+                    elif there and (jobs.plainly(there["title"])==jobs.plainly(title) or there["state"]=="asking"):
+                        self.projects.add(there,text)
+                    else:
+                        self.projects.begin(title,text)
+                    did.append("Worked on projects")
+            except (ValueError,OSError,RuntimeError) as exc:
+                said.append(str(exc) if type(exc) is ValueError else "Something in that didn't work.")
+        words = " ".join(x for x in said if x) or ("Done." if did else "I didn't get that. Could you put it another way?")
+        self.phone.send(words)
+        self.chat = [*self.chat[-11:],(asked[:1500],words[:1200])]
+        POOL.submit(past.keep,asked,words,did)
+
+    def written(self,sound):
+        """The words of a voice message, which comes as an Ogg file."""
+        found = self.session.hosts()
+        if not found:
+            return ""
+        service,authorize = found
+        wire = Wire(authorize,service=service)
+        try:
+            return wire.transcribe(sound,service.hears,notes.load()["language"],"",made="ogg")
+        finally:
+            wire.drop()
 
     def ticking(self):
         self.ring()
+        self.projects.turn()
+        self.projects.awake()
+        self.tell_tidings()
         self.root.after(5000,self.ticking)
 
     def mouth(self):
@@ -731,12 +880,20 @@ class Desktop:
         if self.turn is not agent:
             return
         self.turn = None
+        if self.away_from is agent:
+            self.away_from = None
+            self.phone.send(" ".join(agent.said) or error or "Done.")
         did = [s[:140] for s in agent.steps if not s.startswith(("FAILED","Looked","The user","Those same","Not typed","Unknown","The connection"))]
         self.idle = time.monotonic()
         self.wasted = self.wasted+1 if agent.spoken and not who.on() and not did and not agent.said and not error else 0
         reply = " ".join(agent.said) or error or "Done"
         self.history.write(f"You · {agent.words}\n"+"".join(f"      {s}\n" for s in did[-20:])+f"Zenglide · {reply}")
         self.past.append(f"User: {agent.words[:300]}\nYou did: {'; '.join(agent.steps[-8:])[:500]}\nYou said: {reply[:300]}")
+        if error and agent.words.strip():
+            # What went wrong is worth knowing too, when they say "try again" or ask what happened.
+            wrong = [s[:160] for s in agent.steps if s.startswith("FAILED")][-3:]
+            POOL.submit(past.keep,agent.words,"It did not work: "+error,[*did[-6:],*wrong])
+            self.chat = [*self.chat[-11:],(agent.words[:1500],"That did not work: "+error[:400])]
         if not error and (did or agent.said):
             POOL.submit(past.keep,agent.words,heard_only(" ".join(agent.said),agent.cut).replace(CUT,"") or "Done",did)
         if agent.said and not error:
@@ -818,6 +975,8 @@ def main():
             app.summon = summon.Summon(lambda what:app.post(lambda:app.called(what)),event,notes.load()["shortcut"])
             root.after(20000,app.look_for_news)
             root.after(3000,app.ticking)
+            root.after(2000,app.phone.restore)
+            root.after(1500,app.after_update)
             root.after(2500,lambda:system.permissions(app.overlay.answers.show))
             app.tray = tray.Tray(lambda what:app.post(lambda:app.called(what)),icon)
             root.after(4000,lambda:(hearing.resume(app),lips.resume(app)))

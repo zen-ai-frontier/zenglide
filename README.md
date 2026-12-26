@@ -1,42 +1,42 @@
-<p align="center"><a href="docs/film.mp4?raw=true"><img src="docs/banner.jpg" alt="Zenglide. Talk to your PC. It does the clicking." width="100%"></a></p>
+<p align="center"><a href="https://zen-ai-frontier.github.io/zenglide/"><img src="docs/banner.webp" alt="Zenglide. An AI that uses your computer for you. You just talk. Free and open source." width="100%"></a></p>
 
 <p align="center">
 <a href="https://github.com/zen-ai-frontier/zenglide/releases/latest/download/Zenglide.zip"><img src="docs/download.svg" alt="Download for Windows" height="52"></a>
-<a href="docs/film.mp4?raw=true"><img src="docs/watch.svg" alt="Get the film, with sound" height="52"></a>
 </p>
+
+<p align="center"><a href="https://github.com/zen-ai-frontier/zenglide/releases/latest">Mac and Linux</a> · <a href="https://zen-ai-frontier.github.io/zenglide/">Try it on the website</a> · <a href="docs/GUIDE.md">Everything you can say</a></p>
 
 # Zenglide
 
-You opened your laptop to do one thing. Then came the tabs, the files, the updates and the settings, and an hour later you still haven't written that letter.
+You say what you want. Zenglide opens the apps and websites you already use, clicks, types and reads its way through, and tells you when it's done. You can keep working in another window meanwhile.
 
-Zenglide does the other stuff. Say **"close every tab about shoes"** and they're gone. Say **"move the PDFs in Downloads to Documents"** and they're there. It uses the apps you already have, and you can keep typing while it works.
+<p align="center"><img src="docs/jobs.webp" alt="Four jobs: ordering a pizza without olives and stopping before the money, starting a history assignment, picking what matters from an inbox, and giving an app idea to Claude and ChatGPT." width="100%"></p>
 
-<p align="center"><img src="docs/film.webp" alt="The film: a letter to Grandma disappears in a storm of tabs, files, updates and settings. Someone asks for the shoe tabs to be closed and the PDFs to be moved. The storm clears and the letter goes on." width="100%"></p>
+<p align="center"><sub>This is a drawing of what it does. On the <a href="https://zen-ai-frontier.github.io/zenglide/">website</a> you can give it orders yourself.</sub></p>
 
-## The real thing
+## What people say to it
 
-The film is a drawing. This is a recording, at normal speed, on tabs opened for the test:
-
-![Zenglide closing every tab about pizza](docs/demo.gif)
-
-Nobody told it that "Margherita recipe" was about pizza.
-
-## Things people get stuck on, and what to say
-
-| When | Say |
+| | |
 | --- | --- |
-| You have 40 tabs open | "Close the tabs I have open twice" |
-| Your Downloads folder is a mess | "Move the PDFs in Downloads to Documents, Invoices" |
-| You can't find a setting | "Where do I change the font?" or "Turn on dark mode" |
-| The laptop crawls | "Why is my laptop slow?" |
-| Homework is due | "Open Classroom, read my newest assignment and start a draft" |
-| You're hungry | "Put a shawarma without pickles in my basket" |
-| You need an answer, not ten links | "Research whether creatine helps memory" |
-| Your inbox is full of one sender | "Select every email from LinkedIn and delete them" |
-| You're staring at an empty page | "Research green tea and write 200 words in Notepad" |
-| It did something you didn't want | "Put those files back" |
+| **School** | "What homework do I have due?" · "Open my newest English assignment and start a draft" |
+| **Shopping** | "Put a USB-C cable under 40 dirhams in my basket" |
+| **Messages** | "Tell Sam I'm coming on Thursday at 5" |
+| **Forms** | "Fill in the trip form. I'm in 9B and allergic to nuts" |
+| **Ideas** | "Make me a quiz app for my biology test" |
+| **Questions** | "Research whether creatine helps memory" · "Explain this page like I'm new to it" |
+| **The laptop** | "Why is my laptop slow?" · "Where do I change the font?" · "Put those files back" |
 
-Or just talk to it, like you would to a person. [Everything you can say](docs/GUIDE.md)
+Or just talk to it, like you would to a person.
+
+## New in 1.4
+
+- **It builds your ideas in the background.** Say what you want made. Zenglide hands it to your own Claude Code or Codex, checks the result against what you asked for, sends it back if something is missing and tells you when it's ready.
+- **It updates itself.** Say "update Zenglide".
+- **It can live on your phone.** Connect a private Telegram chat, ask how things are going, and say yes or no from there.
+- **It knows when to stop.** If a page won't let it through, it says so instead of trying the same thing again and again.
+- **It's quicker.** Reading a short page took over four seconds. Now it takes about one.
+
+[Everything that changed](https://github.com/zen-ai-frontier/zenglide/releases/latest)
 
 ## Start
 
@@ -49,14 +49,13 @@ Or just talk to it, like you would to a person. [Everything you can say](docs/GU
 
 Windows will probably warn you that it doesn't know this app. That's true, it's new and not signed yet. [What to do about the warning, and how to check your download](docs/GUIDE.md#the-windows-warning)
 
-<p align="center"><img src="docs/app.png" alt="The small bar with its menu, the settings, and the list of voices" width="100%"></p>
+<p align="center"><img src="docs/app.png" alt="The small bar with its menu, the list of projects, and one finished project with what was tested" width="100%"></p>
 
 ## Why it feels different
 
 - **It starts early.** The first part of your sentence is already running while you say the rest.
-- **You stay in charge of your PC.** Keep working in another window. Esc stops it at once.
-- **You can watch it research.** It opens your browser, reads the pages and tells you which ones it used.
-- **Its ears and voice can be free.** After one download, listening and speaking happen on your PC, whatever AI you use.
+- **You can watch it.** It works in your own browser and apps, and you can take over at any moment.
+- **Its ears and voice can be free.** After one download, listening and speaking happen on your computer, whatever AI you use.
 - **Say "Hey Zen", or clap twice.** It can also learn your voice and ignore everybody else's.
 
 ## Can I trust it?
@@ -64,30 +63,32 @@ Windows will probably warn you that it doesn't know this app. That's true, it's 
 It's a program that clicks for you, so that's the right question.
 
 - By default it asks before it pays, sends, deletes, installs or runs anything. No answer means no.
-- Paying and deleting need a real click, so a voice in the room can't do it.
-- Deleted files go to the Recycle Bin or the Trash.
+- Paying and deleting need a real click, so a voice in the room can't do it. If you connect your phone, your own chat can say yes too.
+- Deleted files go to the Recycle Bin or the Trash. Esc stops it at once.
 - Name an app as private and it never looks at it.
-- There's no Zenglide server and no tracking. What you say and the text of the window it works in go to the AI you picked. When you ask it to look something up, the search goes to Google too. [Exactly what leaves your PC](PRIVACY.md)
+- There's no Zenglide server and no tracking. What you say and the text of the window it works in go to the AI you picked. [Exactly what leaves your computer](PRIVACY.md)
 
 These are rules in code around an AI. They can miss things, so don't leave it alone with anything you can't undo.
 
 ## What it costs
 
-Zenglide is free and open source. The AI behind it usually isn't. With a ChatGPT plan it uses what you already pay for. With OpenRouter, a simple step cost well under a tenth of a cent in a small test, and you can set a limit. [More about cost and models](docs/GUIDE.md#what-it-costs)
+Zenglide is free and open source. The AI behind it usually isn't. With a ChatGPT plan it uses what you already pay for. With OpenRouter, a simple step cost well under a tenth of a cent, and filling a basket on a real shop cost about 5 cents. You can set a limit. [More about cost and models](docs/GUIDE.md#what-it-costs)
 
 ## What it can't do yet
 
-- The Mac and Linux versions are new. They pass their tests on GitHub's machines, and hardly anyone has used them on a computer of their own yet. Windows is tested on Windows 11, on one PC.
+- Some shops sell only in their phone app. On Talabat's website, adding food kept bringing up "Switch to the app", so Zenglide tells you and stops. On Amazon.ae it filled the basket.
+- The Mac and Linux versions pass their tests on GitHub's machines, but hardly anyone has used them on a computer of their own yet. Windows is tested on Windows 11, on one PC.
 - On Linux it needs an X11 desktop to work in your apps. On Wayland it can only talk, research and handle files.
 - Only OpenRouter has been used for real. The other AIs and the ChatGPT sign-in pass tests against pretend copies.
+- Building projects has only been used with Claude Code on Windows. The Telegram chat is new and hasn't been used for real yet.
 - It can't control windows that run as administrator, and some games and apps are slow for it.
 
-Phones come after that. [The plan for every device](docs/ROADMAP.md)
+Apps for phones come after that. [The plan for every device](docs/ROADMAP.md)
 
 ## Help out
 
-Trying it on your PC and telling us what broke is the most useful thing you can do right now. [Tell us what happened](https://github.com/zen-ai-frontier/zenglide/issues/new/choose). If you write code, start with [CONTRIBUTING.md](CONTRIBUTING.md). If you like the idea, a star helps other people find it.
+Trying it and telling us what broke is the most useful thing you can do right now. [Tell us what happened](https://github.com/zen-ai-frontier/zenglide/issues/new/choose). If you write code, start with [CONTRIBUTING.md](CONTRIBUTING.md). If you like the idea, a star helps other people find it.
 
 ---
 
-MIT licence. Parts come from Freefall, copyright (c) 2026 Freefall contributors. See [LICENSE](LICENSE). Zenglide is an independent project and isn't made or endorsed by OpenAI, Anthropic, OpenRouter, Microsoft or the other companies named here.
+MIT licence. Parts come from Freefall, copyright (c) 2026 Freefall contributors. See [LICENSE](LICENSE). Zenglide is an independent project and isn't made or endorsed by OpenAI, Anthropic, OpenRouter, Microsoft, Amazon, Talabat, Telegram or the other companies named here.

@@ -555,7 +555,10 @@ class Answers:
         if box and box.trail is not None:
             box.close()
 
+    latest = ""                 # what was shown last
+
     def put(self,text,heading,loud,stay,fresh):
+        self.latest = text
         box = self.live
         if box is None:
             box = next((b for b in self.boxes if not b.up),None)

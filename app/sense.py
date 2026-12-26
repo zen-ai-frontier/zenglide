@@ -230,6 +230,10 @@ BARE = re.compile(r"^(?:search|look)(?: up)?(?: for)?\s+(?P<what>.+)$",re.I)
 OWN = re.compile(r"\b(?:my|our|file\w*|folder\w*|download\w*|desktop|documents?|e-?mails?|inbox|tabs?|page|screen)\b",re.I)
 
 
+# "Can you look for..." is only the start of it.
+HALF = re.compile(r"^(?:search|look|google|find)(?: up| on| in| for| the| a| an| some| me| my| about)*$|\b(?:for|the|a|an|some|about|and|or|to|of|with|called|named)$",re.I)
+
+
 def google(what):
     """A Google search in the language Windows is in. Otherwise a new browser gets the language of the country."""
     code = system.language()
@@ -247,7 +251,7 @@ def search(text,at=""):
 
     at is the site just asked for, so 'open YouTube and search for cats' is one step."""
     said = TAIL.sub("",LEAD.sub("",text.strip().replace("’","'")))
-    if not said or MORE.search(said) or plain(said) in NAMES:
+    if not said or MORE.search(said) or plain(said) in NAMES or HALF.search(said):
         return None
     found = ROUTE.match(said)
     if found and not VAGUE.search(found["what"]):

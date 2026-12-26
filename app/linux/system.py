@@ -5,6 +5,7 @@ import locale
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -255,15 +256,15 @@ def locked():
     return seen[1]
 
 
-keeper = []
+keeper = {}
 
 
-def awake(on):
-    """A sleeping computer finishes nothing."""
-    while keeper:
-        keeper.pop().terminate()
+def awake(on,who=""):
+    """A sleeping computer finishes nothing. Each who has its own say."""
+    if who in keeper:
+        keeper.pop(who).terminate()
     if on and shutil.which("systemd-inhibit"):
-        keeper.append(subprocess.Popen(["systemd-inhibit","--what=idle:sleep","--who=Zenglide","--why=Finishing something for you","sleep","10800"],env=outside(),
+        keeper[who] = (subprocess.Popen(["systemd-inhibit","--what=idle:sleep","--who=Zenglide","--why=Finishing something for you","sleep","10800"],env=outside(),
                                        stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))
 
 
@@ -369,6 +370,32 @@ def parts():
 def alone(args,env):
     """Start something that lives on when we close."""
     subprocess.Popen(args,env=env,start_new_session=True,cwd=str(Path.home()),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+
+
+def tied(process):
+    """It leads a group of its own, with everything it starts."""
+    return process.pid
+
+
+def untie(process,group):
+    """End it, with all it started."""
+    try:
+        os.killpg(group,signal.SIGTERM) if group else process.kill()
+    except (ProcessLookupError,PermissionError):
+        pass
+
+
+def gone(process,seconds):
+    """Wait until that program has closed."""
+    for _ in range(int(seconds*10)):
+        try:
+            os.kill(process,0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return True                 # That number belongs to somebody else's program by now.
+        time.sleep(.1)
+    return False
 
 
 def speech(where):

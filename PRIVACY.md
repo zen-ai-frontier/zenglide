@@ -34,6 +34,15 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 **When you ask it to give a job to another AI**
 - What you asked for goes to that app or website, under your account there, and its answer goes to your own AI to be checked.
 
+**When you give it a project to build**
+- What you asked for, and the files in that project's folder, go to the program that builds it: your own Claude Code or Codex, signed in by you, under your account with Anthropic or OpenAI. Zenglide never sees that sign-in.
+- What it reports, the names of the files it made and parts of them go to your AI, which checks the work.
+
+**If you connect your phone**
+- Off until you set it up. Messages then go through Telegram, to a bot that only you own. Telegram can read what passes through a bot, so keep passwords out of it.
+- Only the chat that sent the number shown on your screen can talk to your computer. Everybody else is ignored.
+- A picture of your screen or a file is sent there only when you ask for it. A voice message is turned into words the same way as your microphone, then goes on like any other request.
+
 **Not sent**
 - Windows and tabs of apps or sites you called private. This goes by the name in the window title, so a site that does not show its name there is not recognised.
 - What is in password boxes.
@@ -44,7 +53,7 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - A site that turns that away is opened in your own browser and read there, so it sees your normal visit, with your sign-in if you have one. Checks that you are a person are always left to you.
 - When you ask it to research something, it searches Google in your own browser, opens the best few results there and reads them. Google and those sites see a normal visit, and what the pages say goes to your AI for the answer. Turn that off in Settings, More, Do research in my browser. Then, and when no page can be read, it is looked up in the background instead.
 - Choosing **Free, on this PC** fetches the speech model once from huggingface.co, 672 MB. The natural voices that run on your PC are fetched from there too, 145 MB, when you ask for them. That site sees an ordinary download and nothing about you.
-- Once a day it asks GitHub for the number of the newest version. Turn it off in Settings, Check for updates.
+- Once a day it asks GitHub for the number of the newest version. Turn it off in Settings, Check for updates. When you tell it to update, it downloads the new version from there and compares it with the checksum on the same page.
 - When an answer is read out loud in a natural voice, its text goes to the voice service of OpenRouter, OpenAI, Gemini or Grok. Pick one of the voices marked **on this PC**, the **Windows voice**, or **Never** in Settings, Voice, to keep that on your PC.
 - The date and time go along with each request, so "tomorrow" and "in an hour" can be worked out.
 - If your AI can't turn speech into words or search the web, that part goes to another service only if you added a key for it.
@@ -62,9 +71,12 @@ Zenglide has no server and collects nothing. It talks to the AI you choose, with
 - When you name an account, it looks up the names and addresses of the people set up in Chrome, Edge or Brave on your PC, to open the right one. It never reads sign-ins or passwords.
 - What each part cost per day, in `spend.json` there. Amounts only.
 - Earlier conversations, in `past.bin` there: the last 400 requests in short, how they were done, and up to 60 things you said about yourself. Windows locks the file to your user. Requests that seem to hold a password, a code or a long number are left out, and so are private apps, but this goes by the wording and can miss one. Read it, delete it or switch it off in Settings, More, What it remembers.
+- Your projects, in `projects.bin` there: what you asked for, the reports and where the folders are. Windows locks the file to your user. What the builder needed for each is in the `projects` folder.
+- When a project works in a folder you already had, a copy of that folder from before, in the `before` folder. The last five are kept.
+- The link with your phone, in `phone.bin` there, and the bot's token in Windows Credential Manager. Settings, Phone, Disconnect deletes both.
 - The sound of a few short words like "Sure", in `voice.bin` there, so they can be said at once.
 - The History window itself starts empty each time.
 
-Settings, Safety and privacy can remove all of this at once.
+Settings, Safety and privacy can remove all of this at once. What a project made stays, because it's yours.
 
 Close private windows before asking for something.

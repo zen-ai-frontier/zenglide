@@ -168,13 +168,17 @@ class Wire:
             spend.add(self.service.says,{"cost":len(text)*self.service.price})
         return self.guarded(work)
 
-    def transcribe(self,pcm,model,language="en",prompt=""):
+    def transcribe(self,pcm,model,language="en",prompt="",made="wav"):
+        """What was said. pcm is 16000 samples a second, or a whole sound file of the kind that made names."""
         out = io.BytesIO()
-        with wave.open(out,"wb") as audio:
-            audio.setparams((1,2,16000,0,"NONE","NONE"))
-            audio.writeframes(pcm)
+        if made!="wav":
+            out.write(pcm)
+        else:
+            with wave.open(out,"wb") as audio:
+                audio.setparams((1,2,16000,0,"NONE","NONE"))
+                audio.writeframes(pcm)
         where = self.service.speech
-        sound = {"format":"wav","data":base64.b64encode(out.getvalue()).decode("ascii")}
+        sound = {"format":made,"data":base64.b64encode(out.getvalue()).decode("ascii")}
         kind = "application/json"
         if where=="chat":
             body = {"model":model,"max_tokens":2000,"reasoning_effort":"low","messages":[{"role":"user","content":[
@@ -184,7 +188,7 @@ class Wire:
         elif isinstance(self.service,brain.OpenRouter):
             body = {"model":model,"input_audio":sound,**({"language":language} if language else {}),**({"prompt":prompt} if prompt else {})}
         else:
-            body,kind = form(self.service.spoken(model,language,prompt),out.getvalue())
+            body,kind = form(self.service.spoken(model,language,prompt),out.getvalue(),made)
         def work():
             got = json.loads(self.request(where,body,kind).read(1_000_000))
             spend.add(model,got.get("usage"))
@@ -193,11 +197,11 @@ class Wire:
         return self.guarded(work)
 
 
-def form(fields,sound):
+def form(fields,sound,made="wav"):
     """A web form with one sound file in it, which is how most services take speech."""
     edge = "zenglide"+secrets.token_hex(12)
     parts = [f'--{edge}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8") for k,v in fields.items() if v]
-    parts.append(f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="speech.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode()+sound+b"\r\n")
+    parts.append(f'--{edge}\r\nContent-Disposition: form-data; name="file"; filename="speech.{made}"\r\nContent-Type: audio/{made}\r\n\r\n'.encode()+sound+b"\r\n")
     return b"".join(parts)+f"--{edge}--\r\n".encode(),"multipart/form-data; boundary="+edge
 
 

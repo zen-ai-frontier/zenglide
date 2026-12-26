@@ -95,6 +95,46 @@ class Crew(unittest.TestCase):
         self.give(where="web")
         self.assertEqual(self.ways[-1],("ChatGPT","web"))
 
+    def side(self,name,kind="link"):
+        e = box(name,kind=kind,where=(0,0,100,20))
+        e.press.return_value = True
+        return e
+
+    def test_a_chat_they_already_have(self):
+        """'Paste it into Claude, in the folder Digital Content' went into a new chat."""
+        digital,mine = self.side("Digital Content"),self.side("Maths")
+        self.a.words = "tell chatgpt, in the folder digital content, what we decided"
+        with self.assertRaisesRegex(ValueError,"named a chat"):
+            C.send(self.a,"ChatGPT","What we decided")
+        rows = [("",False,[mine,digital,box()]),("",False,[mine,digital,box()]),("other",False,[box()]),("other",False,[box()]),("What we decided",True,[box()])]
+        self.pages(*rows)
+        got = C.send(self.a,"ChatGPT","What we decided",chat="the digital content folder")
+        digital.press.assert_called_once()
+        mine.press.assert_not_called()
+        self.assertIn("saw it arrive",got)
+
+    def test_a_chat_that_is_not_there(self):
+        self.a.words = "ask chatgpt"
+        self.pages(("",False,[self.side("Maths"),box()]))
+        with self.assertRaisesRegex(ValueError,"Listed there: Maths"):
+            C.send(self.a,"ChatGPT","x",chat="Digital Content")
+        self.a.hands.type.assert_not_called()
+
+    def test_reading_a_chat(self):
+        self.a.notes = []
+        self.pages(("You said:\nPlan my lamp shop please\nChatGPT said:\nThree reels a week, at six.",False,[self.side("Lamps"),box()]))
+        C.read(self.a,"chatgpt","Lamps")
+        C.read(self.a,"chatgpt","Lamps")
+        self.assertEqual(len(self.a.notes),1)
+        self.assertIn("Three reels a week",self.a.notes[0])
+        self.assertFalse(self.a.notes[0].startswith(C.PUBLIC))      # It is theirs, so passing it on is asked about first.
+
+    def test_words_that_name_a_place(self):
+        for text in ("paste it in claude in the folder digital content","write in the same chat","put this in my gym project","in the chatgpt chat about lamps"):
+            self.assertTrue(C.PLACE.search(text),text)
+        for text in ("ask claude to plan my project","tell chatgpt to name my app","start a project with claude"):
+            self.assertFalse(C.PLACE.search(text),text)
+
     def test_lines_do_not_send_half(self):
         self.give("First\nSecond\n\nThird")
         self.assertEqual([c.args[0] for c in self.a.hands.keys.call_args_list],["shift+enter"]*3+["enter"])

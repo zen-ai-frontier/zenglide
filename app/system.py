@@ -167,7 +167,7 @@ def locked():
     return not there
 
 
-def awake(on):
+def awake(on,who=""):
     """A sleeping PC finishes nothing."""
     c.windll.kernel32.SetThreadExecutionState(0x80000001 if on else 0x80000000)
 
@@ -290,6 +290,37 @@ def alone(args,env):
             return
         except OSError:
             pass
+
+
+class Limits(c.Structure):
+    _fields_ = [("a",c.c_longlong*2),("flags",w.DWORD),("b",c.c_size_t*2),("c",w.DWORD),("d",c.c_size_t),("e",w.DWORD*2),("f",c.c_ulonglong*6),("g",c.c_size_t*4)]
+
+
+def tied(process):
+    """Everything this program starts ends together with us, however we end."""
+    k = c.WinDLL("kernel32")
+    k.CreateJobObjectW.restype = c.c_void_p
+    job = k.CreateJobObjectW(None,None)
+    k.SetInformationJobObject(c.c_void_p(job),9,c.byref(Limits(flags=0x2000)),c.sizeof(Limits))
+    k.AssignProcessToJobObject(c.c_void_p(job),c.c_void_p(int(process._handle)))
+    return job
+
+
+def untie(process,job):
+    """End it, with all it started."""
+    c.WinDLL("kernel32").TerminateJobObject(c.c_void_p(job),1) if job else process.kill()
+
+
+def gone(process,seconds):
+    """Wait until that program has closed."""
+    k = c.WinDLL("kernel32")
+    k.OpenProcess.restype = c.c_void_p
+    there = k.OpenProcess(0x100000,False,process)
+    if not there:
+        return True
+    over = k.WaitForSingleObject(c.c_void_p(there),int(seconds*1000))==0
+    k.CloseHandle(c.c_void_p(there))
+    return over
 
 
 def speech(where):

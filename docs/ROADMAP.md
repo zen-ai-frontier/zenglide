@@ -20,7 +20,7 @@ There are no dates here on purpose. This is a small project, and one thing gets 
 | Android | Not through Google Play, which [forbids it](https://support.google.com/googleplay/android-developer/answer/10964491) for most apps | A remote for your computer |
 | iPhone | No | A remote for your computer |
 
-**Phone.** It starts as a web page that you pair with your PC by scanning a code. You talk, watch, approve and stop from there. One page works on both kinds of phone.
+**Phone.** The first step exists: a private Telegram chat with your own computer. You ask, get reports, approve and stop from there, on any phone. An app of its own, where you can also watch it work, comes later.
 
 **Mac and Linux.** The first versions exist. What was written for each:
 
@@ -39,4 +39,4 @@ On GitHub's machines (macOS 15, Ubuntu 24.04) both can read, click and type in r
 
 ## For people who build things with AI
 
-If you use several coding tools, you probably jump between them to see which one is waiting for you. Zenglide could watch them all, speak up when one finishes or gets stuck, and explain an error in plain words. This comes after the phone page.
+The first step exists: say an idea, and Zenglide gives it to your own Claude Code or Codex, checks the result and reports. Next is one place for everything you have going on, also what you started without Zenglide: which one is waiting for you, which one is stuck, and why, in plain words.

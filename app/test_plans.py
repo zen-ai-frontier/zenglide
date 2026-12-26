@@ -418,12 +418,17 @@ class Working(Place):
 
     def test_everything_can_be_taken_back(self):
         P.write({"client_id":"c","host":"h","refresh_token":"mock-renew-0"})
+        self.app.projects,self.app.phone = Mock(),Mock()
+        self.app.projects.forget.return_value = []
+        (P.FILE.parent/"phone.bin").write_bytes(b"x")
         with patch.object(P,"call",return_value=(200,{})) as call:
             card = safety.show(self.app)
             card.spots["wipe"][3]()
             self.assertTrue(P.FILE.exists(),"one press is not enough")
             with patch("shortcut.place",return_value=self.room/"a.lnk"),patch("shortcut.startup",return_value=self.room/"b.lnk"):
                 card.spots["wipe"][3]()
+        self.app.projects.forget.assert_called_once()
+        self.app.phone.forget.assert_called_once()
         self.assertEqual(call.call_args[0][1],P.REVOKE)
         self.assertFalse(D.joined("claude"))
         self.assertFalse(any((self.room/"z").iterdir()),list((self.room/"z").iterdir()))

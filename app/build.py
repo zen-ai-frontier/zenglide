@@ -19,8 +19,8 @@ import wording
 here = Path(__file__).resolve().parent
 out = here/"dist"
 sys.path.insert(0,str(here))
-PARTS = ("agent","alarms","apps","aloud","manners","past","wake","who","answers","bar","brain","bridge","card","connection","crew","desktop","door","ears","faults","files","habits","halo","hands","hotkey","layers","store","hearing","history","ink","knowhow","lips","local","loud","mark","memory","notes","microphone",
-         "overlay","panel","pc","plan","pointer","research","shortcut","safe","safety","sense","signs","system","spend","spoken","summon","tray","uia","updates","vault","voice","wire")
+PARTS = ("agent","alarms","apps","aloud","manners","past","wake","who","answers","bar","brain","bridge","card","connection","crew","desktop","door","ears","faults","files","habits","halo","hands","hotkey","layers","store","hearing","history","ink","jobs","knowhow","lips","local","loud","mark","memory","notes","microphone",
+         "overlay","panel","pc","phone","plan","pointer","projects","research","shortcut","safe","safety","sense","signs","system","spend","spoken","summon","tray","uia","updates","vault","voice","wire")
 TARGET = sys.argv[sys.argv.index("--for")+1] if "--for" in sys.argv else {"win32":"windows","darwin":"mac"}.get(sys.platform,"linux")
 PLACES = {"windows":(),"mac":("mac","unix"),"linux":("linux","unix")}[TARGET]
 
@@ -52,6 +52,9 @@ try:
     elif os.environ.get('ZENGLIDE_EARS'):
         import local
         local.serve()
+    elif os.environ.get('ZENGLIDE_SWAP'):
+        import updates
+        updates.swap()
     else:
         import desktop
         desktop.main()
