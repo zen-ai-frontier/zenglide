@@ -209,6 +209,22 @@ class Talking(Base):
         self.there.press("yes:"+"0"*12)
         self.until(lambda:any(n=="answerCallbackQuery" for n,_ in self.there.sent))
 
+    def test_a_question_is_whole_or_not_asked(self):
+        q = A.Question(Mock(),"Start on this?","The start",False)
+        q.agent.halt.is_set.return_value,q.whole = False,"word "*1500+"the end"
+        self.phone.question(q)
+        self.until(lambda:len(self.there.texts())==2)
+        self.assertIn("the end",self.there.texts()[-1])
+        self.assertNotIn("reply_markup",self.there.sent[0][1])
+        self.assertIn("reply_markup",self.there.sent[-1][1])
+        with patch.object(self.phone,"sure",return_value=None):
+            q = A.Question(Mock(),"Start on this?","x",False)
+            q.agent.halt.is_set.return_value = False
+            self.phone.question(q)
+            self.until(lambda:q.reply is not None)
+        self.assertIs(q.reply,False)
+        self.assertTrue(all(len(x.encode("utf-16-le"))//2<=4096 for x in P.pieces("😀"*9000)))
+
     def test_long_answers_and_a_busy_telegram(self):
         self.there.fail.append({"ok":False,"error_code":429,"parameters":{"retry_after":1}})
         self.phone.send("word "*2500)

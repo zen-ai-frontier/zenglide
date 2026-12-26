@@ -490,6 +490,7 @@ class Question:
         self.agent,self.title,self.detail,self.strong = agent,title,detail,strong
         self.asked = time.monotonic()
         self.reply = None
+        self.whole = ""             # all of it, when the detail shows only the start
 
     def heard(self,text):
         """Said or typed while it was showing. Only a whole, clear answer counts. True when it was one."""
@@ -1365,6 +1366,9 @@ class Agent:
             raise No(what)
         q = self.question = Question(self,TITLES[kind],what,strong)
         stage,began = self.stage,time.monotonic()
+        if whole and whole.split("\n",1)[-1] not in what:
+            q.whole = whole         # Nobody says yes to what they could not read.
+            self.app.post(lambda:self.app.overlay.answers.show(whole[:20000],"All of it",pinned=True))
         self.show("Waiting for your OK")
         self.app.post(lambda:self.app.ask(q))
         try:

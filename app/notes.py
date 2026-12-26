@@ -59,14 +59,16 @@ def said(text,request):
     return bool(mine) and sum(x in theirs for x in mine)>=len(mine)*.6
 
 
-ADDRESS = re.compile(r"https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w.+-]+@|[a-z]:[\\/]|\\\\|(?<!\w)[~/][\w.-]+/|\b\d{1,3}(?:\.\d{1,3}){3}\b",re.I)
+ADDRESS = re.compile(r"https?:|www\.|\b[\w-]+\.[a-z]{2,}\b|[\w.+-]+@|[a-z]:[\\/]|\\\\|\\|(?<![\w<])[~/%$][a-z.~/]|\b\d{1,3}(?:\.\d{1,3}){3}\b",re.I)
 
 
-def strange(text,request):
-    """The sentences of a job that did not come from the user: an address or place they never named, or mostly other words."""
+def strange(text,request,most=2):
+    """The sentences of a job that did not come from the user: an address or place they never named, or more than a few other words."""
+    from past import words as matter
+    clean = lambda x:x.lower().strip(".,;:!?()[]{}\"'“”‘’<>")
+    known,told = {clean(x) for x in request.split()},matter(request)
     rows = [x.strip() for x in re.split(r"(?<=[.!?;])\s+|\n+",text) if x.strip()]
-    low = request.lower()
-    return [x for x in rows if words(x) and (not said(x,request) or any(m.lower() not in low for m in (y for y in x.split() if ADDRESS.search(y))))]
+    return [x for x in rows if words(x) and (not said(x,request) or len(matter(x)-told)>most or any(ADDRESS.search(y) and clean(y) not in known for y in x.split()))]
 
 
 def private(title):

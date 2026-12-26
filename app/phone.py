@@ -72,9 +72,10 @@ ALLOW = re.compile(r"\W*(?:(?:yes|ok|okay|sure)\W+)?(?:please\W+)?(?:allow(?: it
 def pieces(text):
     """A long answer in several messages, cut between lines or words."""
     text,out = text.strip(),[]
-    while len(text)>MOST:
-        at = max(text.rfind("\n",MOST//2,MOST),text.rfind(" ",MOST//2,MOST))
-        at = at if at>0 else MOST
+    most = MOST if len(text.encode("utf-16-le"))==2*len(text) else MOST//2       # Telegram counts an emoji as two.
+    while len(text)>most:
+        at = max(text.rfind("\n",most//2,most),text.rfind(" ",most//2,most))
+        at = at if at>0 else most
         out.append(text[:at])
         text = text[at:].strip()
     return [*out,text] if text else out
@@ -332,7 +333,12 @@ class Phone:
                 fields = {"chat_id":chat,"text":part,"link_preview_options":{"is_disabled":True}}
                 if buttons and i==len(rows)-1:
                     fields["reply_markup"] = {"inline_keyboard":[[{"text":name,"callback_data":data[:64]} for name,data in buttons]]}
-                self.sure("sendMessage",fields,token)
+                if self.sure("sendMessage",fields,token) is None and any(data.startswith("yes:") for _,data in buttons):
+                    for _,data in buttons:              # Part of a question got lost, so nobody can say yes to the rest.
+                        q = self.asked.pop(data.partition(":")[2],None)
+                        if q and q.reply is None:
+                            q.reply = False
+                    return
 
     def sure(self,method,fields,token=None,file=None):
         """Sent, even when the internet is gone for a moment."""
@@ -363,7 +369,7 @@ class Phone:
         """Zenglide wants a yes, and the user is not at the screen."""
         key = secrets.token_hex(6)
         self.asked = {**{k:v for k,v in self.asked.items() if v.reply is None and not v.agent.halt.is_set() and time.monotonic()-v.asked<900},key:q}
-        self.send(f"{q.title}\n{q.detail}",[("Yes","yes:"+key),("No","no:"+key)])
+        self.send(f"{q.title}\n{q.detail}"+(f"\n\nAll of it:\n{q.whole}" if q.whole else ""),[("Yes","yes:"+key),("No","no:"+key)])
 
     def news(self,p,text):
         """How a project went, with a button for the result."""

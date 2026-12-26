@@ -628,7 +628,7 @@ class Desktop:
                         there = self.projects.find(title)
                         if there:
                             self.projects.stop(there)
-                    elif notes.load()["ask"]!="never" and notes.strange(text,own) or not past.words(own)&past.words(title+" "+text):
+                    elif notes.load()["ask"]!="never" and notes.strange(text,own,0) or not past.words(own)&past.words(title+" "+text):
                         unsure.append((title,text))     # Not all theirs, so they see it first. With nothing of theirs in it, whatever they chose.
                         continue
                     else:
