@@ -355,6 +355,18 @@ class Asked(Base):
         a.permit.assert_not_called()
         self.assertEqual(len(self.mine.all),1)
 
+    def test_the_question_names_the_real_folder(self):
+        self.mine.closed = True
+        shop = self.room/"Documents"/"shop"
+        shop.mkdir()
+        a = self.agent("make me a quiz app in shop")
+        a.permit = Mock()
+        a.perform({"do":"project","title":"Quiz app","text":"Make me a quiz app","in":str(shop/".."/"shop")})
+        real = os.path.realpath(shop)
+        self.assertIn(real,a.permit.call_args[0][1])
+        self.assertNotIn("..",a.permit.call_args[0][1])
+        self.assertEqual(os.path.realpath(self.mine.all[0]["folder"]),real)
+
     def test_a_news_line_is_not_the_user(self):
         for words in ("thanks","شكرا"):
             a = self.agent(words)

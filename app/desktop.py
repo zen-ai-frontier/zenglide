@@ -237,6 +237,8 @@ class Desktop:
         if self.turn is question.agent:
             self.panel.tuck(False)
             self.panel.question(question)
+            if self.panel.ask_lines[-1:]==["…"] and not question.whole:
+                self.overlay.answers.show(question.detail,"All of it",pinned=True)       # The bar has room for nine lines.
             if self.away_from is question.agent:
                 question.LIMIT = 900            # A phone in a pocket is slower than a hand on the mouse.
                 self.phone.question(question)

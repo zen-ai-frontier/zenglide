@@ -343,6 +343,11 @@ class Projects:
                 name,n = f"{title} {n}",n+1
             (home/name).mkdir(parents=True)
             return home/name,""
+        place = self.place(where)
+        return place,copy(place)
+
+    def place(self,where):
+        """The real folder that is meant by where, if it may be handed over."""
         place = files.folder(where) if not Path(str(where)).is_absolute() else Path(os.path.realpath(str(where)))
         if not place.is_dir():
             raise ValueError(f"There is no folder {str(where)[:100]!r}. Find it first and give its whole path, or leave out in for a new one")
@@ -352,7 +357,7 @@ class Projects:
             raise ValueError("That folder is too much to hand over. Name one project's own folder")
         if any(Path(x["folder"])==place and x["state"] in OPEN for x in self.all):
             raise ValueError("Another project is being worked on in that folder. Add to that one with its title")
-        return place,copy(place)
+        return place
 
     def add(self,p,words):
         """More for a project: an answer, a change, or carrying on."""
